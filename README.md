@@ -2,7 +2,7 @@
 
 Shared static-site generator for Pyrlyn project websites. It reads the Obsidian vault in a project's `docs/` folder and writes a Pyrlyn landing-styled site to `website/dist/`. It uses Node.js built-ins only.
 
-The current release is `v1.0.0`.
+The current release is `v1.0.1`.
 
 ## Connect a repository
 
@@ -13,7 +13,7 @@ Add these files to the project:
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.0.0"
+  "version": "v1.0.1"
 }
 ```
 

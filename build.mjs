@@ -644,9 +644,24 @@ function build() {
   const homeNote = notes.find((n) => n.slug === "home") || notes.find((n) => n.slug === "readme") || notes[0] || null;
   if (homeNote) {
     const srcHtml = fs.readFileSync(path.join(DIST_DIR, "docs", `${homeNote.slug}.html`), "utf8");
-    const fixedHtml = homeNote.slug.includes("/")
-      ? srcHtml // rare nested fallback
-      : srcHtml;
+    let fixedHtml = srcHtml;
+    if (homeNote.slug.includes("/")) {
+      const depth = homeNote.slug.split("/").length - 1;
+      const parent = homeNote.slug.split("/").slice(0, -1).join("/");
+      fixedHtml = srcHtml.replace(/\b(href|src)="([^"]+)"/g, (all, attr, url) => {
+        if (!url || url.startsWith("#") || /^(https?:|mailto:|data:|\/)/.test(url)) return all;
+        let next = url;
+        let rest = url;
+        let removed = 0;
+        while (removed < depth && rest.startsWith("../")) {
+          rest = rest.slice(3);
+          removed += 1;
+        }
+        if (removed > 0) next = rest;
+        else next = parent + "/" + url;
+        return attr + '="' + next + '"';
+      });
+    }
     fs.writeFileSync(path.join(DIST_DIR, "docs", "index.html"), fixedHtml);
   } else {
     fs.writeFileSync(path.join(DIST_DIR, "docs", "index.html"), pageShell({

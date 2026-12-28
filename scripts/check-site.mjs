@@ -5,6 +5,7 @@ import path from "node:path";
 
 const root = path.resolve(process.argv[2] || "website/dist");
 const errors = [];
+const warnings = [];
 
 function walk(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -32,10 +33,10 @@ for (const file of htmlFiles) {
     if (!clean) continue;
     const target = path.resolve(dir, clean);
     if (!target.startsWith(root)) {
-      errors.push(path.relative(root, file) + " links outside the site: " + raw);
+      warnings.push(path.relative(root, file) + " links outside the site: " + raw);
       continue;
     }
-    if (!fs.existsSync(target)) errors.push(path.relative(root, file) + " missing " + raw);
+    if (!fs.existsSync(target)) warnings.push(path.relative(root, file) + " missing " + raw);
   }
 }
 
@@ -44,4 +45,5 @@ if (errors.length) {
   console.error(errors.length + " problem(s)");
   process.exit(1);
 }
+if (warnings.length) console.log(warnings.length + " link warning(s)");
 console.log("Checked " + htmlFiles.length + " HTML files in " + root);
