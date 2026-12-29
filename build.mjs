@@ -427,7 +427,7 @@ function renderProjectLogo(meta, rootPrefix, placement) {
   const imgs = meta.logo.darkDest
     ? '<img class="proj-logo__img proj-logo__img--light" src="' + lightSrc + '" alt="' + alt + '" width="' + size + '" height="' + size + '"><img class="proj-logo__img proj-logo__img--dark" src="' + rootPrefix + 'assets/' + meta.logo.darkDest + '" alt="' + alt + '" width="' + size + '" height="' + size + '">'
     : '<img class="proj-logo__img" src="' + lightSrc + '" alt="' + alt + '" width="' + size + '" height="' + size + '">';
-  if (isHero) return '<div class="hero__logo">' + imgs + '</div>';
+  if (isHero) return '<span class="hero__logo">' + imgs + '</span>';
   return '<span class="brand__proj-logo" aria-hidden="true">' + imgs + '</span>';
 }
 
@@ -729,8 +729,7 @@ function build() {
           <span class="pill"><span class="pill__dot"></span>${escapeHtml(meta.status)}</span>
           <span class="pill pill--accent">${meta.hasObsidian ? "Obsidian vault" : "Docs"} · ${notes.length} ${notes.length === 1 ? "note" : "notes"}</span>
         </div>
-        ${renderProjectLogo(meta, "", "hero")}
-        <h1 class="hero__title">${escapeHtml(meta.title)}<span class="hero__dot">.</span></h1>
+        <h1 class="hero__title${meta.logo ? " hero__title--logo" : ""}">${meta.logo ? renderProjectLogo(meta, "", "hero") + '<span class="hero__name">' + escapeHtml(meta.title) + '<span class="hero__dot">.</span>' + '</span>' : escapeHtml(meta.title) + '<span class="hero__dot">.</span>'}</h1>
         <p class="hero__lead">${escapeHtml(meta.tagline)}</p>
         <div class="cmd">
           <span class="cmd__text"><span class="cmd__prompt">$</span>${escapeHtml(meta.install)}</span>

@@ -47,9 +47,11 @@ test("auto-detects assets/logo.svg and assets/logo-dark.svg with zero config", (
     assert.ok(fs.existsSync(path.join(repo, "website/dist/assets/logo.svg")));
     assert.ok(fs.existsSync(path.join(repo, "website/dist/assets/logo-dark.svg")));
     const html = fs.readFileSync(path.join(repo, "website/dist/index.html"), "utf8");
-    const heroLogoIdx = html.indexOf('<div class="hero__logo">');
-    const h1Idx = html.indexOf('<h1 class="hero__title">');
-    assert.ok(heroLogoIdx > 0 && h1Idx > heroLogoIdx, "hero logo must render above h1");
+    const heroLogoIdx = html.indexOf('<span class="hero__logo">');
+    const h1Idx = html.indexOf('<h1 class="hero__title hero__title--logo">');
+    assert.ok(h1Idx > 0 && heroLogoIdx > h1Idx && heroLogoIdx < html.indexOf("</h1>", h1Idx), "hero logo must render inside h1");
+    const h1 = html.slice(h1Idx, html.indexOf("</h1>", h1Idx));
+    assert.ok(h1.endsWith('</span><span class="hero__name">demo-dual<span class="hero__dot">.</span></span>'));
     assert.ok(html.includes('class="proj-logo__img proj-logo__img--light" src="assets/logo.svg"'));
     assert.ok(html.includes('class="proj-logo__img proj-logo__img--dark" src="assets/logo-dark.svg"'));
     assert.ok(html.includes('<span class="brand__proj-logo" aria-hidden="true">'));
@@ -72,7 +74,7 @@ test("auto-detects single assets/logo.svg without dark variant", () => {
     assert.ok(fs.existsSync(path.join(repo, "website/dist/assets/logo.svg")));
     assert.ok(!fs.existsSync(path.join(repo, "website/dist/assets/logo-dark.svg")));
     const html = fs.readFileSync(path.join(repo, "website/dist/index.html"), "utf8");
-    assert.ok(html.includes('<div class="hero__logo"><img class="proj-logo__img" src="assets/logo.svg"'));
+    assert.ok(html.includes('<span class="hero__logo"><img class="proj-logo__img" src="assets/logo.svg"'));
     assert.ok(!html.includes("proj-logo__img--dark"));
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
@@ -92,6 +94,9 @@ test("renders nothing when no logo exists — no placeholder, no warning, no err
     assert.ok(!html.includes("hero__logo"));
     assert.ok(!html.includes("brand__proj-logo"));
     assert.ok(!html.includes("proj-logo__img"));
+    assert.ok(!html.includes("hero__title--logo"));
+    assert.ok(!html.includes("hero__name"));
+    assert.ok(html.includes('<h1 class="hero__title">demo-nologo<span class="hero__dot">.</span></h1>'));
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
