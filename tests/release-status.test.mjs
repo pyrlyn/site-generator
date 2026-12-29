@@ -201,7 +201,7 @@ test("build falls back to the confirmed stable release when install instructions
     { tag_name: "v1.3.0", prerelease: false, draft: false, published_at: "2026-12-20T00:00:00Z" },
   ] }));
   try {
-    for (const note of [null, IN_DEV_NOTE, STABLE_NOTE]) {
+    for (const note of [null, IN_DEV_NOTE, STABLE_NOTE, STABLE_NOTE.replace("release_tag: v1.2.3\n", "")]) {
       const root = makeProject(note);
       const run = await runBuild(root, { GITHUB_REPOSITORY: "pyrlyn/demo", PYRLYN_SITE_GITHUB_API_URL: api.url });
       assert.equal(run.status, 0, run.stderr);
@@ -228,7 +228,7 @@ test("published previews preserve the in-development banner and display only mat
     { tag_name: "v0.0.4", prerelease: true, draft: false, published_at: "2026-12-20T00:00:00Z" },
   ] }));
   try {
-    for (const note of [PREVIEW_NOTE, STABLE_NOTE, IN_DEV_NOTE, null]) {
+    for (const note of [PREVIEW_NOTE, PREVIEW_NOTE.replace("release_tag: v0.0.4\n", ""), STABLE_NOTE, IN_DEV_NOTE, null]) {
       const root = makeProject(note);
       const run = await runBuild(root, { GITHUB_REPOSITORY: "pyrlyn/demo", PYRLYN_SITE_GITHUB_API_URL: api.url });
       assert.equal(run.status, 0, run.stderr);
@@ -279,6 +279,10 @@ test("build falls back to docs/Status.md when the GitHub API fails", async () =>
     assert.match(stableRun.stdout, /Release status: stable \(source: docs\/Status\.md/);
     assert.ok(readDist(stableRoot, "index.html").includes(INSTALL));
     assert.ok(!readDist(stableRoot, "index.html").includes(BANNER));
+    const legacyStableRoot = makeProject(STABLE_NOTE.replace("release_tag: v1.2.3\n", ""));
+    const legacyStableRun = await runBuild(legacyStableRoot, { GITHUB_REPOSITORY: "pyrlyn/demo", PYRLYN_SITE_GITHUB_API_URL: api.url });
+    assert.equal(legacyStableRun.status, 0, legacyStableRun.stderr);
+    assert.ok(readDist(legacyStableRoot, "index.html").includes("brew install pyrlyn/tap/demo"), "legacy offline stable install remains visible");
     const previewRoot = makeProject(PREVIEW_NOTE);
     const previewRun = await runBuild(previewRoot, { GITHUB_REPOSITORY: "pyrlyn/demo", PYRLYN_SITE_GITHUB_API_URL: api.url });
     assert.equal(previewRun.status, 0, previewRun.stderr);

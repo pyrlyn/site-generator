@@ -543,7 +543,8 @@ async function resolveReleaseStatus(meta, renderStatusNote) {
   const tag = preview ? decision.prereleaseTag : decision.tag;
   const noteStatus = String(statusNote?.data.release_status || "").trim().toLowerCase();
   const noteTag = statusNote?.data.release_tag || "";
-  const noteMatches = noteStatus === installState && (!tag || !noteTag || noteTag === tag);
+  // With a known release tag, an unversioned note is not verified for that release.
+  const noteMatches = noteStatus === installState && (!tag || noteTag === tag);
   let html = noteMatches ? renderStatusNote(statusNote.body).trim() : "";
   // A published GitHub release is a valid fallback even when no binary assets
   // are attached; use a neutral release link, not a claim of a ready-made binary.

@@ -190,7 +190,8 @@ project README: the shared note `docs/Status.md` in the project's `docs/` vault.
   page (home, docs index and each note), above the header.
 - A project **with a stable release** gets verified installation instructions from
   `docs/Status.md` immediately after its title and description in the home-page hero. If the note is
-  absent, empty or describes a different release, a link to the confirmed GitHub release is shown
+  absent, empty, lacks a confirmed release tag or describes a different release, a link to the
+  confirmed GitHub release is shown
   instead. No banner is shown.
 - A project **with a published prerelease only** retains the "In development" banner and gets an
   explicitly labeled preview installation section. The matching committed preview note or the
@@ -216,7 +217,7 @@ project README: the shared note `docs/Status.md` in the project's `docs/` vault.
   ---
   title: Status
   release_status: in-development   # or: stable, prerelease
-  release_tag: v1.2.3              # stable/prerelease tag; required for offline preview
+  release_tag: v1.2.3              # exact stable/prerelease tag
   tags:
     - status
   ---
@@ -228,6 +229,9 @@ project README: the shared note `docs/Status.md` in the project's `docs/` vault.
   Homebrew, then mise when available, then the published GitHub release. Omit unavailable methods.
   Include any genuine platform constraints and versions. Keep clone, compilation and contributor
   instructions in the later development section of README/docs, not in the installation note.
+  When GitHub returns a published tag, the note must declare that exact tag; an unversioned
+  or mismatched note falls back to the published release link. Offline, an older stable note
+  without a tag is still accepted, while a preview note requires its committed tag.
   The generator preserves the authored ordering and never invents an installer command. The old
   `install` value in `docs/site.md` is retained only for an explicit source clone command; move
   any real end-user installer to the release note instead.
