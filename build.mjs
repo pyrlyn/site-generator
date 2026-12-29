@@ -800,6 +800,9 @@ async function build() {
   const featuredNotes = notes.filter((n) => n.slug !== "home" && n.slug !== "readme").slice(0, 6);
   const cardNotes = featuredNotes.length ? featuredNotes : notes.slice(0, 6);
   const vaultPreview = notes.slice(0, 5);
+  // Keep the authored title in the document itself; label only the explicit
+  // entry note consistently on the homepage cards.
+  const cardTitle = (n) => n === homeNote && (n.slug === "home" || n.slug === "readme") ? "Documentation" : n.title;
   const overviewNote = notes.find((n) => n.slug === "overview") || homeNote;
   const overviewExcerpt = overviewNote ? overviewNote.excerpt : meta.tagline;
 
@@ -838,7 +841,7 @@ async function build() {
           ${vaultPreview.map((n) => `
             <li>
               <a href="docs/${escapeHtml(n.slug)}.html">
-                <span class="vault-list__name">${escapeHtml(n.title)}</span>
+                <span class="vault-list__name">${escapeHtml(cardTitle(n))}</span>
                 <span class="vault-list__path">${escapeHtml(n.rel)}</span>
               </a>
             </li>`).join("")}
@@ -858,7 +861,7 @@ async function build() {
         ${cardNotes.map((n) => `
           <a class="card" href="docs/${escapeHtml(n.slug)}.html">
             <span class="card__kicker">docs/${escapeHtml(n.rel)}</span>
-            <h3 class="card__title">${escapeHtml(n.title)}</h3>
+            <h3 class="card__title">${escapeHtml(cardTitle(n))}</h3>
             <p class="card__desc">${escapeHtml(n.excerpt)}</p>
             <span class="card__more">Open note →</span>
           </a>`).join("")}
