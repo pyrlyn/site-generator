@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { analyticsHeadTag, resolveAnalyticsConfig } from "./analytics.mjs";
 
 const GENERATOR_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_DIR = path.resolve(process.env.PYRLYN_SITE_ROOT || process.cwd());
@@ -415,6 +416,20 @@ const GITHUB_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="curre
 const SUN_ICON = '<svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>';
 const MOON_ICON = '<svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
 
+// Analytics tag for every page <head>; resolved from website/site.json in build().
+let analyticsTag = "";
+
+function readSiteJson() {
+  const file = path.join(WEBSITE_DIR, "site.json");
+  if (!fs.existsSync(file)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    console.warn("website/site.json could not be parsed (" + error.message + "); using the default analytics settings");
+    return {};
+  }
+}
+
 function pageShell({ meta, pageTitle, description, rootPrefix, activeNav, body, canonicalPath = "" }) {
   return `<!doctype html>
 <html lang="en" style="--accent:${meta.accent};--accent-2:${meta.accent2};--accent-light:${meta.accentLight};">
@@ -426,7 +441,7 @@ function pageShell({ meta, pageTitle, description, rootPrefix, activeNav, body, 
   <link rel="icon" type="image/svg+xml" href="${rootPrefix}assets/favicon.svg">
   <link rel="canonical" href="https://${meta.repoName}.pyrlyn.dev/${canonicalPath}">
   <link rel="stylesheet" href="${rootPrefix}assets/pyrlyn.css">
-</head>
+${analyticsTag ? "  " + analyticsTag + "\n" : ""}</head>
 <body>
   <div class="mesh" aria-hidden="true"><div class="mesh__grid"></div></div>
   <div class="hdr-wrap">
@@ -471,6 +486,9 @@ function pageShell({ meta, pageTitle, description, rootPrefix, activeNav, body, 
 
 function build() {
   const meta = getRepoMeta();
+  const analyticsWarnings = [];
+  analyticsTag = analyticsHeadTag(resolveAnalyticsConfig(readSiteJson(), analyticsWarnings));
+  for (const warning of analyticsWarnings) console.warn(warning);
   const walked = walkDocs(DOCS_DIR);
 
   // Prepare clean dist directory
