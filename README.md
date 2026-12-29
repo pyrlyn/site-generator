@@ -1,8 +1,8 @@
 # pyrlyn/site-generator
 
-Shared static-site generator for Pyrlyn project websites. It reads the Obsidian vault in a project's `docs/` folder and writes a Pyrlyn landing-styled site to `website/dist/`. It uses Node.js built-ins only.
+Shared static-site generator for Pyrlyn project websites. It reads the Obsidian vault in a project's `docs/` folder and writes a Pyrlyn landing-styled site to `website/dist/`. The HTML renderer uses Node.js built-ins; Pagefind is a build-time dependency for full-text documentation search.
 
-The current release is `v1.2.1`.
+The current release is `v1.3.0`.
 
 ## Connect a repository
 
@@ -13,7 +13,7 @@ Add these files to the project:
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.2.1"
+  "version": "v1.3.0"
 }
 ```
 
@@ -21,6 +21,39 @@ Add these files to the project:
 - `.github/workflows/website.yml` calls the reusable workflow in `pyrlyn/ci`.
 
 Project names shown on the home page and documentation pages are lowercase. The canonical URL is `https://<repo>.pyrlyn.dev/`.
+
+## Documentation search
+
+Every generated site with Markdown notes includes a full-text, keyboard-accessible
+search dialog. Use the Search control on the documentation bar, the search icon
+on the overview page, or Ctrl+K / Command+K. Search respects the same light/dark
+theme and uses only same-origin static assets.
+
+The build runs the pinned Pagefind 1.6.0 CLI after rendering the HTML. It indexes
+the documentation article content, not navigation, footers, breadcrumbs or the
+duplicated documentation home alias. The resulting `website/dist/pagefind/`
+directory must be published with the rest of `website/dist/`. URL resolution is
+relative to the deployed site, including GitHub Pages project subpaths.
+
+For local/offline builds, install the exact CLI through mise in the generator
+checkout (`mise install`), or set `PYRLYN_PAGEFIND_BIN` to the absolute path of a
+native Pagefind 1.6.0 executable. The generator uses the pinned mise installation
+when available, without searching PATH. Otherwise it invokes the npm CLI bundled
+with Node to install `pagefind@1.6.0` into an isolated temporary directory with
+lifecycle scripts disabled. Existing consumer build shims and reusable Node CI
+need no changes. A first build needs npm access unless the exact CLI is already
+installed or cached. For an offline cached build, set `npm_config_offline=true`. Indexing failure is a build
+failure and cannot accidentally publish a nonworking search control. Sites with no
+notes omit search. Search never contacts an external service at runtime.
+
+## Markdown filenames
+
+Use lowercase Markdown filenames for new documentation (including `readme.md`,
+`docs/home.md` and `docs/status.md`). The generator continues to recognize
+legacy uppercase names and resolves links case-insensitively. If a checkout
+contains case-equivalent Markdown notes, only the lowercase note is rendered;
+the build warns about the ignored variants rather than silently overwriting
+the route. All documentation URLs remain lowercase.
 
 ## Project logo convention
 
@@ -43,7 +76,7 @@ When a repository needs a custom path, `website/site.json` accepts an optional t
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.2.1",
+  "version": "v1.3.0",
   "logo": "brand/logo.svg"
 }
 ```
@@ -53,7 +86,7 @@ Or with explicit light and dark variants:
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.2.1",
+  "version": "v1.3.0",
   "logo": {
     "light": "brand/logo.svg",
     "dark": "brand/logo-dark.svg"
@@ -94,7 +127,7 @@ node --test
 
 ## Update the pinned version
 
-Change `version` in `website/site.json` to the new exact tag, for example `v1.2.1`. Do not pin `main`. Rebuild and commit the version bump.
+Change `version` in `website/site.json` to the new exact tag, for example `v1.3.0`. Do not pin `main`. Rebuild and commit the version bump.
 
 ## CI
 
@@ -134,7 +167,7 @@ Analytics is on by default with the pyrlyn.dev IDs; nothing needs to be added to
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.2.1",
+  "version": "v1.3.0",
   "analytics": {
     "enabled": true,
     "gaMeasurementId": "G-61CRNDXXYK",
@@ -184,7 +217,7 @@ Serving `website/dist` locally never sends analytics, because `localhost` fails 
 ## Release status
 
 The generator shows the release status of a project on its site, using the same source as the
-project README: the shared note `docs/Status.md` in the project's `docs/` vault.
+project README: the shared note `docs/status.md` in the project's `docs/` vault (legacy `docs/Status.md` is supported).
 
 - A project **without a stable release** gets an "In development" banner at the very top of every
   page (home, docs index and each note), above the header.

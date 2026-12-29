@@ -325,3 +325,59 @@ test("legacy docs/site.md install command cannot masquerade as a supported relea
     api.server.close();
   }
 });
+
+test("lowercase Markdown paths provide the actual README tagline and release note", async () => {
+  const root = makeProject(STABLE_NOTE);
+  try {
+    for (const [from, to] of [
+      ["README.md", "readme.md"], ["docs/Home.md", "docs/home.md"],
+      ["docs/Status.md", "docs/status.md"], ["docs/Usage.md", "docs/usage.md"],
+    ]) {
+      // Two-step rename also works on case-insensitive filesystems.
+      fs.renameSync(path.join(root, from), path.join(root, from + ".rename-temp"));
+      fs.renameSync(path.join(root, from + ".rename-temp"), path.join(root, to));
+    }
+    fs.writeFileSync(path.join(root, "readme.md"), "# Demo\n\nLowercase README tagline.\n");
+    const run = await runBuild(root, { GITHUB_REPOSITORY: "pyrlyn/demo", PYRLYN_SITE_GITHUB_API_URL: "http://127.0.0.1:9" });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /Release status: stable \(source: docs\/status\.md, tag: v1\.2\.3\)/);
+    const home = readDist(root, "index.html");
+    assert.ok(home.includes("Lowercase README tagline."));
+    assert.ok(home.includes("brew install pyrlyn/tap/demo"));
+    assert.ok(home.includes('href="docs/usage.html"'));
+    assert.ok(home.includes(INSTALL));
+    assert.ok(!home.includes(BANNER));
+    assert.match(readDist(root, "docs/index.html"), /Documentation<\/h1>/);
+    assert.match(readDist(root, "docs/status.html"), /docs <span>\/<\/span> status\.md/);
+    const search = JSON.parse(readDist(root, "search-index.json"));
+    assert.equal(search.find(n => n.slug === "status").rel, "status.md");
+    assert.equal(search.find(n => n.slug === "home").rel, "home.md");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("case-equivalent Markdown notes select lowercase content without duplicate indexed URLs", async (t) => {
+  const root = makeProject(IN_DEV_NOTE);
+  try {
+    if (fs.existsSync(path.join(root, "readme.md"))) {
+      t.skip("filesystem cannot store two case-equivalent names");
+      return;
+    }
+    fs.writeFileSync(path.join(root, "readme.md"), "# Demo\n\nPreferred lowercase README tagline.\n");
+    fs.writeFileSync(path.join(root, "docs", "status.md"), STABLE_NOTE);
+    fs.writeFileSync(path.join(root, "docs", "home.md"), "# Preferred Home\n\nPreferred lowercase note body.\n");
+    const run = await runBuild(root, { GITHUB_REPOSITORY: "pyrlyn/demo", PYRLYN_SITE_GITHUB_API_URL: "http://127.0.0.1:9" });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stderr, /Documentation filename collision: using status\.md; ignored Status\.md/);
+    assert.match(run.stderr, /Documentation filename collision: using home\.md; ignored Home\.md/);
+    assert.match(run.stdout, /Indexed 3 pages/);
+    assert.match(run.stdout, /source: docs\/status\.md/);
+    const home = readDist(root, "index.html");
+    assert.ok(home.includes("Preferred lowercase README tagline."));
+    assert.ok(home.includes(INSTALL));
+    assert.ok(!home.includes(BANNER));
+    assert.match(readDist(root, "docs/index.html"), /Preferred lowercase note body\./);
+    const search = JSON.parse(readDist(root, "search-index.json"));
+    assert.equal(search.filter(n => n.slug === "status").length, 1);
+    assert.equal(search.filter(n => n.slug === "home").length, 1);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

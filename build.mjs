@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Zero-dependency static GitHub Pages generator for Pyrlyn open-source projects.
+// Static GitHub Pages generator for Pyrlyn open-source projects.
 // Connects to the repository's Obsidian vault in ../docs/ and emits ../website/dist/.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { indexDocumentation } from "./lib/search-index.mjs";
 import { loadSiteConfig, resolveProjectLogo } from "./lib/site-config.mjs";
 import { analyticsHeadTag, resolveAnalyticsConfig } from "./analytics.mjs";
 import {
@@ -135,6 +136,35 @@ function firstHeading(md) {
   return m ? stripInlineMd(m[1]) : null;
 }
 
+// Case-insensitive filesystems can make existsSync(lowercase) report a
+// legacy uppercase file. Enumerate actual names so source paths remain exact.
+function preferredMarkdown(entries, filename) {
+  const candidates = entries.filter((entry) => entry.name.toLowerCase() === filename);
+  return candidates.find((entry) => entry.name === filename) ||
+    candidates.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)[0] || null;
+}
+
+function rootMarkdown(dir, filename) {
+  if (!fs.existsSync(dir)) return null;
+  const entry = preferredMarkdown(fs.readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isFile()), filename);
+  return entry ? path.join(dir, entry.name) : null;
+}
+
+function dedupeCaseEquivalentNotes(notes) {
+  const groups = new Map();
+  for (const note of notes) {
+    const key = note.rel.toLowerCase();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ ...note, name: note.rel });
+  }
+  return Array.from(groups, ([key, group]) => {
+    const { name: _, ...note } = preferredMarkdown(group, key);
+    if (group.length > 1) console.warn(`Documentation filename collision: using ${note.rel}; ignored ${group.filter((entry) => entry.rel !== note.rel).map((entry) => entry.rel).join(", ")}`);
+    return note;
+  });
+}
+
 function walkDocs(dir, rel = "", out = { notes: [], assets: [] }) {
   if (!fs.existsSync(dir)) return out;
   const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
@@ -259,6 +289,7 @@ function renderMarkdown(md, ctx) {
   const lines = md.replace(/\r\n/g, "\n").split("\n");
   const out = [];
   const headings = [];
+  let primaryHeadingLabel = ctx.primaryHeadingLabel;
   let i = 0;
 
   while (i < lines.length) {
@@ -298,7 +329,12 @@ function renderMarkdown(md, ctx) {
       if (level === 2 || level === 3) {
         headings.push({ level, id, text: lowerProject(stripInlineMd(rawText), ctx.project) });
       }
-      out.push(`<h${level} id="${id}">${renderInline(lowerProject(rawText, ctx.project), ctx)}</h${level}>`);
+      const authoredHeading = renderInline(lowerProject(rawText, ctx.project), ctx);
+      // Preserve the authored anchor and subsequent headings; only the first
+      // H1 of the selected entry gets the shared display label.
+      const heading = level === 1 && primaryHeadingLabel ? escapeHtml(primaryHeadingLabel) : authoredHeading;
+      if (level === 1) primaryHeadingLabel = null;
+      out.push(`<h${level} id="${id}">${heading}</h${level}>`);
       i++;
       continue;
     }
@@ -404,8 +440,8 @@ function getRepoMeta() {
   }
 
   let readmeText = "";
-  const readmePath = path.join(REPO_DIR, "README.md");
-  if (fs.existsSync(readmePath)) {
+  const readmePath = rootMarkdown(REPO_DIR, "readme.md");
+  if (readmePath) {
     readmeText = fs.readFileSync(readmePath, "utf8");
   }
 
@@ -452,6 +488,18 @@ let analyticsTag = "";
 
 // Release-status banner shown above the header on every page; resolved in build().
 let releaseBanner = "";
+let searchEnabled = false;
+const SEARCH_ICON = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>';
+
+function searchDialog() {
+  return searchEnabled ? `<dialog class="doc-search" id="doc-search" aria-labelledby="doc-search-title">
+    <div class="doc-search__head"><h2 id="doc-search-title">Search documentation</h2><button class="icon-btn" type="button" data-search-close aria-label="Close search">×</button></div>
+    <label for="doc-search-input" class="doc-search__label">Search terms</label>
+    <input id="doc-search-input" class="doc-search__input" type="search" placeholder="Search documentation…" autocomplete="off" autofocus>
+    <p class="doc-search__status" role="status" aria-live="polite">Enter a search term.</p>
+    <ul class="doc-search__results"></ul>
+  </dialog>` : "";
+}
 
 function pageShell({ meta, pageTitle, description, rootPrefix, activeNav, body, canonicalPath = "" }) {
   return `<!doctype html>
@@ -482,6 +530,7 @@ ${releaseBanner ? "  " + releaseBanner + "\n" : ""}  <div class="mesh" aria-hidd
         <a href="https://pyrlyn.dev/" target="_blank" rel="noopener noreferrer">pyrlyn.dev</a>
       </nav>
       <div class="hdr__actions">
+        ${searchEnabled && activeNav !== "docs" ? `<button class="icon-btn" type="button" data-search-open aria-label="Search documentation" aria-haspopup="dialog" aria-controls="doc-search">${SEARCH_ICON}</button>` : ""}
         <button class="icon-btn" type="button" data-theme-toggle aria-label="Toggle color theme" aria-pressed="false">${SUN_ICON}${MOON_ICON}</button>
         <a class="icon-btn" href="${escapeHtml(meta.repoUrl)}" target="_blank" rel="noopener noreferrer" aria-label="GitHub repository">${GITHUB_ICON}</a>
         <a class="btn btn--primary btn--sm" href="${rootPrefix}docs/index.html">Read docs</a>
@@ -503,6 +552,7 @@ ${releaseBanner ? "  " + releaseBanner + "\n" : ""}  <div class="mesh" aria-hidd
       </div>
     </div>
   </footer>
+  ${searchDialog()}
   <script src="${rootPrefix}assets/site.js" defer></script>
 </body>
 </html>`;
@@ -510,10 +560,14 @@ ${releaseBanner ? "  " + releaseBanner + "\n" : ""}  <div class="mesh" aria-hidd
 
 // Resolve release availability independently of the authored installation instructions.
 // Never guess a package-manager command or promote stale instructions for a different status/tag.
-async function resolveReleaseStatus(meta, renderStatusNote) {
+async function resolveReleaseStatus(meta, statusEntry, renderStatusNote) {
   if (releaseStatusDisabled(process.env)) return { banner: "", installHtml: "" };
-  const statusPath = path.join(DOCS_DIR, "Status.md");
-  const statusNote = fs.existsSync(statusPath) ? readStatusFrontmatter(fs.readFileSync(statusPath, "utf8")) : null;
+  const statusNote = statusEntry ? {
+    ...readStatusFrontmatter(fs.readFileSync(statusEntry.full, "utf8")),
+    rel: statusEntry.rel,
+    sourcePath: "docs/" + statusEntry.rel,
+  } : null;
+  const statusSource = statusNote?.sourcePath || "docs/status.md (or legacy docs/Status.md)";
 
   let repository = detectGitHubRepository(process.env, null);
   const gitCfg = path.join(REPO_DIR, ".git", "config");
@@ -528,9 +582,9 @@ async function resolveReleaseStatus(meta, renderStatusNote) {
   let api = null;
   if (repository) {
     api = await fetchReleases(repository, process.env);
-    if (!api.ok) console.warn("Release status: GitHub API unavailable for " + repository + " (" + api.reason + "); using docs/Status.md");
+    if (!api.ok) console.warn("Release status: GitHub API unavailable for " + repository + " (" + api.reason + "); using " + statusSource);
   } else {
-    console.warn("Release status: GitHub repository unknown; using docs/Status.md");
+    console.warn("Release status: GitHub repository unknown; using " + statusSource);
   }
   const decision = decideReleaseStatus(statusNote, api);
   console.log("Release status: " + decision.state + " (source: " + decision.source + (decision.tag ? ", tag: " + decision.tag : "") + ")");
@@ -545,7 +599,7 @@ async function resolveReleaseStatus(meta, renderStatusNote) {
   const noteTag = statusNote?.data.release_tag || "";
   // With a known release tag, an unversioned note is not verified for that release.
   const noteMatches = noteStatus === installState && (!tag || noteTag === tag);
-  let html = noteMatches ? renderStatusNote(statusNote.body).trim() : "";
+  let html = noteMatches ? renderStatusNote(statusNote.body, statusNote.rel).trim() : "";
   // A published GitHub release is a valid fallback even when no binary assets
   // are attached; use a neutral release link, not a claim of a ready-made binary.
   if (!html && repository) {
@@ -565,6 +619,7 @@ async function build() {
   analyticsTag = analyticsHeadTag(resolveAnalyticsConfig(loadSiteConfig(WEBSITE_DIR), analyticsWarnings));
   for (const warning of analyticsWarnings) console.warn(warning);
   const walked = walkDocs(DOCS_DIR);
+  walked.notes = dedupeCaseEquivalentNotes(walked.notes);
 
   // Prepare clean dist directory
   fs.rmSync(DIST_DIR, { recursive: true, force: true });
@@ -599,7 +654,7 @@ async function build() {
   const notes = walked.notes.map((entry) => {
     const raw = fs.readFileSync(entry.full, "utf8");
     const { data, body } = parseFrontmatter(raw);
-    const baseName = path.basename(entry.rel, ".md");
+    const baseName = path.posix.basename(entry.rel).replace(/\.md$/i, "");
     const slug = noteSlug(entry.rel);
     const group = entry.rel.includes("/") ? entry.rel.split("/")[0] : "Vault";
     const title = lowerProject(data.title || firstHeading(body) || baseName, meta.repoName);
@@ -608,6 +663,8 @@ async function build() {
     const aliases = Array.isArray(data.aliases) ? data.aliases : (data.aliases ? [data.aliases] : []);
     return { ...entry, baseName, slug, group, title, excerpt, tags, aliases, body, frontmatter: data };
   });
+
+  searchEnabled = notes.length > 0;
 
   // Sort notes: Home/README/Overview/Usage/Architecture/Build/Modules first, then alphabetical
   const priority = ["home", "readme", "overview", "getting-started", "usage", "cli", "architecture", "build", "modules"];
@@ -622,6 +679,12 @@ async function build() {
     }
     return a.title.localeCompare(b.title);
   });
+
+  // Only an explicit root Home or README is a documentation entry. A vault
+  // without either keeps the first note's authored title, even on docs/index.
+  const explicitHomeNote = notes.find((n) => n.slug === "home") || notes.find((n) => n.slug === "readme") || null;
+  const homeNote = explicitHomeNote || notes[0] || null;
+  const noteTitle = (n) => n === explicitHomeNote ? "Documentation" : n.title;
 
   // Build Obsidian shortest-link resolver
   const lookup = new Map();
@@ -652,6 +715,7 @@ async function build() {
     const out = renderMarkdown(n.body, {
       currentDir,
       noteRel: n.rel,
+      primaryHeadingLabel: n === explicitHomeNote ? noteTitle(n) : null,
       repoUrl: meta.repoUrl,
       project: meta.repoName,
       resolveNote,
@@ -677,19 +741,19 @@ async function build() {
     for (const item of notes) {
       const href = relHref(currentDir, `docs/${item.slug}.html`);
       const cur = item.slug === currentSlug ? ' aria-current="page"' : "";
-      links += `<a href="${escapeHtml(href)}"${cur} data-nav-item="${escapeHtml(item.title + " " + item.rel)}">${escapeHtml(item.title)}</a>`;
+      links += `<a href="${escapeHtml(href)}"${cur} data-nav-item="${escapeHtml(noteTitle(item) + " " + item.rel + (item === explicitHomeNote ? " " + item.title : ""))}">${escapeHtml(noteTitle(item))}</a>`;
     }
     return `<nav class="docs-bar" aria-label="Documentation">
       <a class="docs-bar__brand" href="${escapeHtml(relHref(currentDir, "docs/index.html"))}"><span class="docs-bar__mark">${escapeHtml(meta.repoName.slice(0, 2))}</span><span>${escapeHtml(meta.repoName)} docs</span></a>
       <div class="docs-bar__links">${links}</div>
-      <input class="docs-bar__filter" type="search" placeholder="Filter (⌘K)" data-nav-filter aria-label="Filter documentation notes">
+      <button class="docs-bar__filter" type="button" data-search-open aria-label="Search documentation" aria-haspopup="dialog" aria-controls="doc-search">${SEARCH_ICON}<span>Search</span><kbd>⌘K / Ctrl K</kbd></button>
     </nav>`;
   }
 
   // Release status: banner for projects without a stable release, install section otherwise
-  const release = await resolveReleaseStatus(meta, (body) => renderMarkdown(body, {
+  const release = await resolveReleaseStatus(meta, walked.notes.find((entry) => entry.rel.toLowerCase() === "status.md"), (body, noteRel) => renderMarkdown(body, {
     currentDir: ".",
-    noteRel: "Status.md",
+    noteRel,
     repoUrl: meta.repoUrl,
     project: meta.repoName,
     resolveNote,
@@ -716,25 +780,25 @@ async function build() {
       ? `<h4>On this page</h4><ul>${headings.map((h) => `<li class="toc-l${h.level}"><a href="#${h.id}">${escapeHtml(h.text)}</a></li>`).join("")}</ul>`
       : "";
     const blHtml = bl.length
-      ? `<h4>Backlinks (${bl.length})</h4><ul>${bl.map((b) => `<li><a href="${escapeHtml(relHref(currentDir, `docs/${b.slug}.html`))}">${escapeHtml(b.title)}</a></li>`).join("")}</ul>`
+      ? `<h4>Backlinks (${bl.length})</h4><ul>${bl.map((b) => `<li><a href="${escapeHtml(relHref(currentDir, `docs/${b.slug}.html`))}">${escapeHtml(noteTitle(b))}</a></li>`).join("")}</ul>`
       : "";
 
-    const pagerHtml = (prev || next) ? `<nav class="docs-pager" aria-label="Pagination">${
-      prev ? `<a class="pager-link" href="${escapeHtml(relHref(currentDir, `docs/${prev.slug}.html`))}"><span class="pager-link__dir">← Previous</span><span class="pager-link__title">${escapeHtml(prev.title)}</span></a>` : "<span></span>"
+    const pagerHtml = (prev || next) ? `<nav class="docs-pager" data-pagefind-ignore aria-label="Pagination">${
+      prev ? `<a class="pager-link" href="${escapeHtml(relHref(currentDir, `docs/${prev.slug}.html`))}"><span class="pager-link__dir">← Previous</span><span class="pager-link__title">${escapeHtml(noteTitle(prev))}</span></a>` : "<span></span>"
     }${
-      next ? `<a class="pager-link pager-link--next" href="${escapeHtml(relHref(currentDir, `docs/${next.slug}.html`))}"><span class="pager-link__dir">Next →</span><span class="pager-link__title">${escapeHtml(next.title)}</span></a>` : ""
+      next ? `<a class="pager-link pager-link--next" href="${escapeHtml(relHref(currentDir, `docs/${next.slug}.html`))}"><span class="pager-link__dir">Next →</span><span class="pager-link__title">${escapeHtml(noteTitle(next))}</span></a>` : ""
     }</nav>` : "";
 
     const tagsHtml = n.tags.length
-      ? `<div class="pills" style="margin-bottom:14px;">${n.tags.map((t) => `<span class="tag">#${escapeHtml(t)}</span>`).join("")}</div>`
+      ? `<div class="pills" data-pagefind-ignore style="margin-bottom:14px;">${n.tags.map((t) => `<span class="tag">#${escapeHtml(t)}</span>`).join("")}</div>`
       : "";
 
     const kicker = `${escapeHtml(meta.repoName)} docs <span>/</span> ${escapeHtml(n.rel)}`;
     const docBody = `
       ${renderDocsBar(n.slug, currentDir)}
       <div class="docs-shell docs-shell--landing">
-        <article class="docs-article prose">
-          <div class="docs-kicker">${kicker}</div>
+        <article class="docs-article prose" data-pagefind-body>
+          <div class="docs-kicker" data-pagefind-ignore>${kicker}</div>
           ${tagsHtml}
           ${html}
           ${pagerHtml}
@@ -744,7 +808,7 @@ async function build() {
 
     fs.writeFileSync(dest, pageShell({
       meta,
-      pageTitle: `${n.title} — ${meta.title} · Pyrlyn`,
+      pageTitle: `${noteTitle(n)} — ${meta.title} · Pyrlyn`,
       description: n.excerpt,
       rootPrefix,
       activeNav: "docs",
@@ -754,7 +818,6 @@ async function build() {
   }
 
   // Emit docs/index.html (uses Home/README note or first note)
-  const homeNote = notes.find((n) => n.slug === "home") || notes.find((n) => n.slug === "readme") || notes[0] || null;
   if (homeNote) {
     const srcHtml = fs.readFileSync(path.join(DIST_DIR, "docs", `${homeNote.slug}.html`), "utf8");
     let fixedHtml = srcHtml;
@@ -800,9 +863,6 @@ async function build() {
   const featuredNotes = notes.filter((n) => n.slug !== "home" && n.slug !== "readme").slice(0, 6);
   const cardNotes = featuredNotes.length ? featuredNotes : notes.slice(0, 6);
   const vaultPreview = notes.slice(0, 5);
-  // Keep the authored title in the document itself; label only the explicit
-  // entry note consistently on the homepage cards.
-  const cardTitle = (n) => n === homeNote && (n.slug === "home" || n.slug === "readme") ? "Documentation" : n.title;
   const overviewNote = notes.find((n) => n.slug === "overview") || homeNote;
   const overviewExcerpt = overviewNote ? overviewNote.excerpt : meta.tagline;
 
@@ -841,7 +901,7 @@ async function build() {
           ${vaultPreview.map((n) => `
             <li>
               <a href="docs/${escapeHtml(n.slug)}.html">
-                <span class="vault-list__name">${escapeHtml(cardTitle(n))}</span>
+                <span class="vault-list__name">${escapeHtml(noteTitle(n))}</span>
                 <span class="vault-list__path">${escapeHtml(n.rel)}</span>
               </a>
             </li>`).join("")}
@@ -861,7 +921,7 @@ async function build() {
         ${cardNotes.map((n) => `
           <a class="card" href="docs/${escapeHtml(n.slug)}.html">
             <span class="card__kicker">docs/${escapeHtml(n.rel)}</span>
-            <h3 class="card__title">${escapeHtml(cardTitle(n))}</h3>
+            <h3 class="card__title">${escapeHtml(noteTitle(n))}</h3>
             <p class="card__desc">${escapeHtml(n.excerpt)}</p>
             <span class="card__more">Open note →</span>
           </a>`).join("")}
@@ -904,8 +964,10 @@ async function build() {
   // Emit search index
   fs.writeFileSync(
     path.join(DIST_DIR, "search-index.json"),
-    JSON.stringify(notes.map((n) => ({ title: n.title, slug: n.slug, rel: n.rel, excerpt: n.excerpt, tags: n.tags })), null, 2),
+    JSON.stringify(notes.map((n) => ({ title: noteTitle(n), slug: n.slug, rel: n.rel, excerpt: n.excerpt, tags: n.tags })), null, 2),
   );
+
+  if (searchEnabled) indexDocumentation(DIST_DIR, notes.map((n) => `docs/${n.slug}.html`), homeNote?.slug);
 
   console.log(`Built ${meta.repoName} website: ${notes.length} notes, ${walked.assets.length} assets -> ${DIST_DIR}`);
 }
