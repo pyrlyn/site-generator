@@ -69,6 +69,34 @@ test("an unavailable explicitly configured Pagefind CLI fails the build", () => 
   }, { PYRLYN_PAGEFIND_BIN: path.join(os.tmpdir(), "pyrlyn-no-such-pagefind-command") });
 });
 
+test("a relative configured Pagefind executable never resolves through PATH", () => {
+  withProject({ "Home.md": "# Home\n\nContent\n" }, (build) => {
+    assert.notEqual(build.status, 0);
+    assert.match(build.stderr, /PYRLYN_PAGEFIND_BIN must be an absolute/);
+  }, { PYRLYN_PAGEFIND_BIN: "pagefind" });
+});
+
+test("the pinned npm fallback ignores PATH-shadowed Pagefind and npm executables", () => {
+  const shadow = fs.mkdtempSync(path.join(os.tmpdir(), "pyrlyn-search-path-"));
+  try {
+    for (const name of ["pagefind", "npm"]) {
+      fs.writeFileSync(path.join(shadow, name), "#!/bin/sh\nexit 77\n", { mode: 0o755 });
+      fs.writeFileSync(path.join(shadow, name + ".cmd"), "@exit /b 77\r\n");
+    }
+    withProject({ "Home.md": "# Home\n\nContent\n" }, (build, dist) => {
+      assert.equal(build.status, 0, build.stderr);
+      const metadata = JSON.parse(fs.readFileSync(path.join(dist, "pagefind", "pagefind-entry.json"), "utf8"));
+      assert.equal(metadata.version, PAGEFIND_VERSION);
+    }, {
+      PATH: shadow + path.delimiter + process.env.PATH,
+      MISE_DATA_DIR: path.join(shadow, "no-mise-install"),
+      PYRLYN_PAGEFIND_BIN: "",
+    });
+  } finally {
+    fs.rmSync(shadow, { recursive: true, force: true });
+  }
+});
+
 test("the deployed Pagefind WASM runtime searches body text and honors a site subpath", { concurrency: false }, async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "pyrlyn-search-runtime-"));
   try {

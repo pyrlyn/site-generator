@@ -2,7 +2,7 @@
 
 Shared static-site generator for Pyrlyn project websites. It reads the Obsidian vault in a project's `docs/` folder and writes a Pyrlyn landing-styled site to `website/dist/`. The HTML renderer uses Node.js built-ins; Pagefind is a build-time dependency for full-text documentation search.
 
-The current release is `v1.2.1`.
+The current release is `v1.3.0`.
 
 ## Connect a repository
 
@@ -13,7 +13,7 @@ Add these files to the project:
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.2.1"
+  "version": "v1.3.0"
 }
 ```
 
@@ -36,12 +36,13 @@ directory must be published with the rest of `website/dist/`. URL resolution is
 relative to the deployed site, including GitHub Pages project subpaths.
 
 For local/offline builds, install the exact CLI through mise in the generator
-checkout (`mise install`), or set `PYRLYN_PAGEFIND_BIN` to a local Pagefind 1.6.0
-executable. An installed Pagefind must match the pinned version. Otherwise the
-generator uses `npm exec --yes --package=pagefind@1.6.0 -- pagefind`; this supports
-existing consumer build shims and reusable Node CI without caller changes.
-A first build needs npm access unless the exact CLI is already installed or cached.
-For an offline cached build, set `npm_config_offline=true`. Indexing failure is a build
+checkout (`mise install`), or set `PYRLYN_PAGEFIND_BIN` to the absolute path of a
+native Pagefind 1.6.0 executable. The generator uses the pinned mise installation
+when available, without searching PATH. Otherwise it invokes the npm CLI bundled
+with Node to install `pagefind@1.6.0` into an isolated temporary directory with
+lifecycle scripts disabled. Existing consumer build shims and reusable Node CI
+need no changes. A first build needs npm access unless the exact CLI is already
+installed or cached. For an offline cached build, set `npm_config_offline=true`. Indexing failure is a build
 failure and cannot accidentally publish a nonworking search control. Sites with no
 notes omit search. Search never contacts an external service at runtime.
 
@@ -75,7 +76,7 @@ When a repository needs a custom path, `website/site.json` accepts an optional t
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.2.1",
+  "version": "v1.3.0",
   "logo": "brand/logo.svg"
 }
 ```
@@ -85,7 +86,7 @@ Or with explicit light and dark variants:
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.2.1",
+  "version": "v1.3.0",
   "logo": {
     "light": "brand/logo.svg",
     "dark": "brand/logo-dark.svg"
@@ -126,7 +127,7 @@ node --test
 
 ## Update the pinned version
 
-Change `version` in `website/site.json` to the new exact tag, for example `v1.2.1`. Do not pin `main`. Rebuild and commit the version bump.
+Change `version` in `website/site.json` to the new exact tag, for example `v1.3.0`. Do not pin `main`. Rebuild and commit the version bump.
 
 ## CI
 
@@ -166,7 +167,7 @@ Analytics is on by default with the pyrlyn.dev IDs; nothing needs to be added to
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.2.1",
+  "version": "v1.3.0",
   "analytics": {
     "enabled": true,
     "gaMeasurementId": "G-61CRNDXXYK",
