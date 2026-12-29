@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/pyrlyn/site-generator/main/site.schema.json",
+  "title": "Pyrlyn website/site.json",
+  "description": "Configuration pin and optional overrides for pyrlyn/site-generator.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "generator": {
+      "type": "string",
+      "const": "pyrlyn/site-generator",
+      "description": "Generator repository identifier."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Exact semver tag of pyrlyn/site-generator to pin."
+    },
+    "logo": {
+      "description": "Optional override for the project logo. When omitted, the generator auto-detects assets/logo.svg and optional assets/logo-dark.svg.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "description": "Repository-relative path to a single logo asset (used in both light and dark modes)."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["light"],
+          "properties": {
+            "light": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Repository-relative path to the light-mode logo asset."
+            },
+            "dark": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Optional repository-relative path to the dark-mode logo asset."
+            }
+          }
+        }
+      ]
+    },
+    "analytics": {
+      "description": "Analytics settings. false disables analytics; an ID set to \"off\" disables that tracker only.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "gaMeasurementId": { "type": "string" },
+            "posthogKey": { "type": "string" },
+            "posthogHost": { "type": "string" },
+            "gtmContainerId": { "type": "string" },
+            "allowedDomain": { "type": "string" }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadSiteConfig, resolveProjectLogo } from "./lib/site-config.mjs";
 import { analyticsHeadTag, resolveAnalyticsConfig } from "./analytics.mjs";
 import {
   bannerHtml,
@@ -417,8 +418,10 @@ function getRepoMeta() {
   const accent2 = palette.dark2;
   const accentLight = palette.light;
   const hasObsidian = fs.existsSync(OBSIDIAN_DIR);
+  const siteConfig = loadSiteConfig(WEBSITE_DIR);
+  const logo = resolveProjectLogo(REPO_DIR, siteConfig);
 
-  return { repoName, title, tagline, install, status, repoUrl, accent, accent2, accentLight, hasObsidian };
+  return { repoName, title, tagline, install, status, repoUrl, accent, accent2, accentLight, hasObsidian, logo };
 }
 
 const PYRLYN_MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 6H10L20 16L10 26H4L14 16Z"/><path fill="var(--accent)" d="M18 22h10v4h-10z"/></svg>';
@@ -426,19 +429,21 @@ const GITHUB_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="curre
 const SUN_ICON = '<svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>';
 const MOON_ICON = '<svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
 
+function renderProjectLogo(meta, rootPrefix, placement) {
+  if (!meta.logo) return "";
+  const isHero = placement === "hero";
+  const size = isHero ? 56 : 20;
+  const alt = isHero ? escapeHtml(meta.title) + " logo" : "";
+  const lightSrc = rootPrefix + "assets/" + meta.logo.lightDest;
+  const imgs = meta.logo.darkDest
+    ? '<img class="proj-logo__img proj-logo__img--light" src="' + lightSrc + '" alt="' + alt + '" width="' + size + '" height="' + size + '"><img class="proj-logo__img proj-logo__img--dark" src="' + rootPrefix + 'assets/' + meta.logo.darkDest + '" alt="' + alt + '" width="' + size + '" height="' + size + '">'
+    : '<img class="proj-logo__img" src="' + lightSrc + '" alt="' + alt + '" width="' + size + '" height="' + size + '">';
+  if (isHero) return '<span class="hero__logo">' + imgs + '</span>';
+  return '<span class="brand__proj-logo" aria-hidden="true">' + imgs + '</span>';
+}
+
 // Analytics tag for every page <head>; resolved from website/site.json in build().
 let analyticsTag = "";
-
-function readSiteJson() {
-  const file = path.join(WEBSITE_DIR, "site.json");
-  if (!fs.existsSync(file)) return {};
-  try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch (error) {
-    console.warn("website/site.json could not be parsed (" + error.message + "); using the default analytics settings");
-    return {};
-  }
-}
 
 // Release-status banner shown above the header on every page; resolved in build().
 let releaseBanner = "";
@@ -463,6 +468,7 @@ ${releaseBanner ? "  " + releaseBanner + "\n" : ""}  <div class="mesh" aria-hidd
         <span class="brand__mark">${PYRLYN_MARK}</span>
         <span>pyrlyn</span>
         <span class="brand__sep">/</span>
+        ${renderProjectLogo(meta, rootPrefix, "header")}
         <span class="brand__proj">${escapeHtml(meta.repoName)}</span>
       </a>
       <nav class="nav" aria-label="Primary">
@@ -535,7 +541,7 @@ async function resolveReleaseStatus(meta, renderStatusNote) {
 async function build() {
   const meta = getRepoMeta();
   const analyticsWarnings = [];
-  analyticsTag = analyticsHeadTag(resolveAnalyticsConfig(readSiteJson(), analyticsWarnings));
+  analyticsTag = analyticsHeadTag(resolveAnalyticsConfig(loadSiteConfig(WEBSITE_DIR), analyticsWarnings));
   for (const warning of analyticsWarnings) console.warn(warning);
   const walked = walkDocs(DOCS_DIR);
 
@@ -548,6 +554,14 @@ async function build() {
   // Copy website/assets
   for (const f of fs.readdirSync(ASSETS_SRC)) {
     fs.copyFileSync(path.join(ASSETS_SRC, f), path.join(DIST_DIR, "assets", f));
+  }
+
+  // Copy resolved project logo (if present)
+  if (meta.logo) {
+    fs.copyFileSync(meta.logo.lightAbs, path.join(DIST_DIR, "assets", meta.logo.lightDest));
+    if (meta.logo.darkAbs && meta.logo.darkDest) {
+      fs.copyFileSync(meta.logo.darkAbs, path.join(DIST_DIR, "assets", meta.logo.darkDest));
+    }
   }
 
   // Copy doc image/svg assets
@@ -782,7 +796,7 @@ async function build() {
           <span class="pill"><span class="pill__dot"></span>${escapeHtml(meta.status)}</span>
           <span class="pill pill--accent">${meta.hasObsidian ? "Obsidian vault" : "Docs"} · ${notes.length} ${notes.length === 1 ? "note" : "notes"}</span>
         </div>
-        <h1 class="hero__title">${escapeHtml(meta.title)}<span class="hero__dot">.</span></h1>
+        <h1 class="hero__title${meta.logo ? " hero__title--logo" : ""}">${meta.logo ? renderProjectLogo(meta, "", "hero") + '<span class="hero__name">' + escapeHtml(meta.title) + '<span class="hero__dot">.</span>' + '</span>' : escapeHtml(meta.title) + '<span class="hero__dot">.</span>'}</h1>
         <p class="hero__lead">${escapeHtml(meta.tagline)}</p>
         <div class="cmd">
           <span class="cmd__text"><span class="cmd__prompt">$</span>${escapeHtml(meta.install)}</span>
