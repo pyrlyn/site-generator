@@ -17,7 +17,7 @@
     },
     "version": {
       "type": "string",
-      "pattern": "^v[0-9]+\.[0-9]+\.[0-9]+$",
+      "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
       "description": "Exact semver tag of pyrlyn/site-generator to pin."
     },
     "logo": {
@@ -43,6 +43,26 @@
               "minLength": 1,
               "description": "Optional repository-relative path to the dark-mode logo asset."
             }
+          }
+        }
+      ]
+    },
+    "analytics": {
+      "description": "Analytics settings. false disables analytics; an ID set to \"off\" disables that tracker only.",
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "gaMeasurementId": { "type": "string" },
+            "posthogKey": { "type": "string" },
+            "posthogHost": { "type": "string" },
+            "gtmContainerId": { "type": "string" },
+            "allowedDomain": { "type": "string" }
           }
         }
       ]

@@ -31,7 +31,8 @@ function makeFixtureRepo(name, { siteJson, files = {} } = {}) {
 
 function runBuild(repo) {
   return spawnSync(process.execPath, [path.join(GEN_DIR, "build.mjs")], {
-    env: { ...process.env, PYRLYN_SITE_ROOT: repo },
+    // The release status asks the GitHub API; these tests cover the logo and stay offline.
+    env: { ...process.env, PYRLYN_SITE_ROOT: repo, PYRLYN_SITE_RELEASE_STATUS: "off" },
     encoding: "utf8",
   });
 }
@@ -135,4 +136,16 @@ test("validates site.json logo contract and rejects invalid values", () => {
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
+});
+
+test("accepts the analytics settings next to a logo", () => {
+  const analytics = { gaMeasurementId: "off", allowedDomain: "pyrlyn.dev" };
+  assert.deepEqual(validateSiteConfig({ version: "v1.1.0", logo: "a.svg", analytics }).analytics, analytics);
+  assert.equal(validateSiteConfig({ version: "v1.1.0", analytics: false }).analytics, false);
+});
+
+test("site.schema.json is valid JSON and lists every accepted property", () => {
+  const schema = JSON.parse(fs.readFileSync(path.join(GEN_DIR, "site.schema.json"), "utf8"));
+  assert.ok(new RegExp(schema.properties.version.pattern).test("v1.1.0"));
+  assert.deepEqual(Object.keys(schema.properties).sort(), ["$schema", "analytics", "generator", "logo", "version"]);
 });

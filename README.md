@@ -99,3 +99,163 @@ Change `version` in `website/site.json` to the new exact tag, for example `v1.1.
 ## CI
 
 The reusable workflow lives in `pyrlyn/ci`, not in this repository. A project workflow calls it, and the generator version still comes from `website/site.json`.
+
+## Analytics
+
+Every generated page includes the same analytics as the pyrlyn.dev landing: Google Analytics 4
+(`G-61CRNDXXYK`) and PostHog (`phc_oirHFL4DjcX7uyo2fmEaiXB3KA25Qyv8HoAbVEv32xkH`, EU host
+`https://eu.i.posthog.com`). One GA4 property and one PostHog project cover pyrlyn.dev and every
+`<repo>.pyrlyn.dev` site, so a visitor moving between them stays the same visitor. Reports per
+project use the hostname (`zkotlin.pyrlyn.dev`, and so on).
+
+### How it works
+
+- `analytics.mjs` builds an inline `<script data-pyrlyn-analytics>` that `build.mjs` writes into the
+  `<head>` of every page (home, docs index and each note).
+- The bootstrap follows the landing: the `gtag` queue is prepared immediately, and the GA4 and
+  PostHog libraries load after the window `load` event, when the browser is idle.
+- Before anything else, the script checks `location.hostname`. It returns without loading or
+  queueing anything unless the hostname is `pyrlyn.dev` or ends with `.pyrlyn.dev`. Cloudflare Pages
+  PR previews (`*.pages.dev`), `localhost`, `*.github.io` and any other host therefore send no
+  analytics, even though the snippet is present in their HTML.
+- PostHog is initialised with `person_profiles: "identified_only"` (as on the landing) and
+  `cross_subdomain_cookie: true`, so the PostHog cookie is shared across `*.pyrlyn.dev`. GA4 uses its
+  default cookie domain (`auto`), which already covers subdomains of the same site.
+- Google Tag Manager: the landing loads GA4 directly with `gtag.js` and has no GTM container, so no
+  GTM container is loaded by default. If `analytics.gtmContainerId` is set, the standard GTM loader
+  (`gtm.js?id=GTM-...`) is added behind the same hostname guard.
+- The landing has no consent banner, and neither do the project sites.
+
+### Enable, disable and configure
+
+Analytics is on by default with the pyrlyn.dev IDs; nothing needs to be added to a project.
+`website/site.json` can change it:
+
+```json
+{
+  "generator": "pyrlyn/site-generator",
+  "version": "v1.1.0",
+  "analytics": {
+    "enabled": true,
+    "gaMeasurementId": "G-61CRNDXXYK",
+    "posthogKey": "phc_oirHFL4DjcX7uyo2fmEaiXB3KA25Qyv8HoAbVEv32xkH",
+    "posthogHost": "https://eu.i.posthog.com",
+    "gtmContainerId": "",
+    "allowedDomain": "pyrlyn.dev"
+  }
+}
+```
+
+- Disable all analytics for a project: `"analytics": false` or `"analytics": { "enabled": false }`.
+  The snippet is then left out of the HTML.
+- Disable one tracker: set its ID to `"off"`, for example `"gaMeasurementId": "off"`.
+- Override an ID, the PostHog host, or add a GTM container with the fields above.
+- `allowedDomain` changes the hostname rule (the domain itself and its subdomains).
+- Invalid values print a warning during the build and fall back to the defaults.
+
+### Test
+
+```bash
+node --test
+```
+
+The tests check the default IDs, the hostname guard (the snippet runs in a fake browser for
+`pyrlyn.dev`, `<repo>.pyrlyn.dev`, `*.pages.dev`, `localhost` and `*.github.io`), the
+`website/site.json` options, and a sample site build whose pages must contain the snippet.
+
+To check a real build, build a project and look for the snippet:
+
+```bash
+PYRLYN_SITE_GENERATOR=/path/to/site-generator node website/build.mjs
+grep -o 'data-pyrlyn-analytics' website/dist/index.html
+node scripts/check-site.mjs website/dist
+```
+
+Serving `website/dist` locally never sends analytics, because `localhost` fails the hostname guard.
+
+### Limitations
+
+- The guard runs in the browser. The IDs are public and are present in the HTML of every build,
+  including previews; only loading and sending are blocked off `*.pyrlyn.dev`.
+- A page opened from a `file:` URL or an IP address sends nothing.
+- Visitors who block `googletagmanager.com` or PostHog are not counted, as on the landing.
+- Changing the IDs for all sites means a new generator release and a version bump in each project.
+
+## Release status
+
+The generator shows the release status of a project on its site, using the same source as the
+project README: the shared note `docs/Status.md` in the project's `docs/` vault.
+
+- A project **without a stable release** gets an "In development" banner at the very top of every
+  page (home, docs index and each note), above the header.
+- A project **with a stable release** gets the contents of `docs/Status.md` (its installation
+  steps) as a section on the home page, between the hero and the documentation cards. No banner
+  is shown.
+
+### How it works
+
+- `release-status.mjs` asks the GitHub API for the repository releases
+  (`GET /repos/{owner}/{repo}/releases`). A release counts as **stable** when it is published (not a
+  draft) and not marked as a prerelease. A `0.x` release that is not marked as a prerelease counts
+  as stable; tags without a GitHub release do not count.
+- The repository is `GITHUB_REPOSITORY` (set by GitHub Actions), otherwise the `origin` remote in
+  `.git/config`, otherwise the `repo` value in `docs/site.md`.
+- The request sends `GITHUB_TOKEN` (or `GH_TOKEN`) when it is set. Public repositories also work
+  without a token. In the website workflow, expose the token to the build step if you want the
+  authenticated rate limit: `env: { GITHUB_TOKEN: ${{ github.token }} }`.
+- `docs/Status.md` declares the committed status in its frontmatter, which is the offline fallback:
+
+  ```yaml
+  ---
+  title: Status
+  release_status: in-development   # or: stable
+  release_tag: v1.2.3              # optional, only for stable projects
+  tags:
+    - status
+  ---
+  ```
+
+  For a project in development the note body is the same "In development" callout as at the top
+  of `README.md`. For a stable project the note body holds the installation steps.
+- The build prints one line, for example `Release status: in-development (source: github)`.
+
+### Offline behaviour
+
+When the API cannot be reached, answers with an error, or the repository cannot be determined,
+the build prints a warning and uses `release_status` from `docs/Status.md`. When that note is
+missing too, the status is unknown and the build renders neither the banner nor the install
+section. The build never fails because of the release status.
+
+### Enable and disable
+
+The feature is on by default and needs no configuration. Set the environment variable
+`PYRLYN_SITE_RELEASE_STATUS=off` for a build to turn it off (`0`, `false`, `no` and `disabled` also
+work). It is an environment variable rather than a `website/site.json` key on purpose, so it does
+not depend on the `site.json` schema.
+
+`PYRLYN_SITE_GITHUB_API_URL` overrides the API base URL (default `GITHUB_API_URL` or
+`https://api.github.com`), which the tests use with a local fake API.
+
+### Test
+
+```bash
+node --test
+```
+
+`tests/release-status.test.mjs` checks stable-release detection (drafts, prereleases, `0.x`),
+repository detection, the disable switch, the offline fallback, and sample builds against a local
+fake GitHub API: the banner on every page, the install section on the home page, the fallback to
+`docs/Status.md` when the API fails, and the disabled build.
+
+### Limitations
+
+- The status is decided at build time. A new release does not change a published site until the
+  site is rebuilt.
+- Only the first 100 releases returned by the API are inspected.
+- A stable project without `docs/Status.md` gets no install section.
+- The banner and the install section appear only on sites built with a generator version that
+  includes this feature; projects keep their pinned version in `website/site.json` until it is
+  bumped.
+- Links in `docs/Status.md` are rendered as on its docs page, relative to the site root. Use
+  wikilinks or links to notes in `docs/`; links to repository files outside `docs/` are not
+  rewritten to GitHub.

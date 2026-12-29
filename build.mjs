@@ -5,6 +5,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadSiteConfig, resolveProjectLogo } from "./lib/site-config.mjs";
+import { analyticsHeadTag, resolveAnalyticsConfig } from "./analytics.mjs";
+import {
+  bannerHtml,
+  decideReleaseStatus,
+  detectGitHubRepository,
+  fetchReleases,
+  readStatusFrontmatter,
+  releaseStatusDisabled,
+  IN_DEVELOPMENT,
+  STABLE,
+} from "./release-status.mjs";
 
 const GENERATOR_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_DIR = path.resolve(process.env.PYRLYN_SITE_ROOT || process.cwd());
@@ -431,6 +442,12 @@ function renderProjectLogo(meta, rootPrefix, placement) {
   return '<span class="brand__proj-logo" aria-hidden="true">' + imgs + '</span>';
 }
 
+// Analytics tag for every page <head>; resolved from website/site.json in build().
+let analyticsTag = "";
+
+// Release-status banner shown above the header on every page; resolved in build().
+let releaseBanner = "";
+
 function pageShell({ meta, pageTitle, description, rootPrefix, activeNav, body, canonicalPath = "" }) {
   return `<!doctype html>
 <html lang="en" style="--accent:${meta.accent};--accent-2:${meta.accent2};--accent-light:${meta.accentLight};">
@@ -442,9 +459,9 @@ function pageShell({ meta, pageTitle, description, rootPrefix, activeNav, body, 
   <link rel="icon" type="image/svg+xml" href="${rootPrefix}assets/favicon.svg">
   <link rel="canonical" href="https://${meta.repoName}.pyrlyn.dev/${canonicalPath}">
   <link rel="stylesheet" href="${rootPrefix}assets/pyrlyn.css">
-</head>
+${analyticsTag ? "  " + analyticsTag + "\n" : ""}</head>
 <body>
-  <div class="mesh" aria-hidden="true"><div class="mesh__grid"></div></div>
+${releaseBanner ? "  " + releaseBanner + "\n" : ""}  <div class="mesh" aria-hidden="true"><div class="mesh__grid"></div></div>
   <div class="hdr-wrap">
     <header class="hdr">
       <a class="brand" href="${rootPrefix}index.html">
@@ -486,8 +503,46 @@ function pageShell({ meta, pageTitle, description, rootPrefix, activeNav, body, 
 </html>`;
 }
 
-function build() {
+// Resolves the release status and, for stable projects, the install section from docs/Status.md.
+async function resolveReleaseStatus(meta, renderStatusNote) {
+  if (releaseStatusDisabled(process.env)) return { banner: "", installHtml: "" };
+  const statusPath = path.join(DOCS_DIR, "Status.md");
+  const statusNote = fs.existsSync(statusPath) ? readStatusFrontmatter(fs.readFileSync(statusPath, "utf8")) : null;
+
+  let repository = detectGitHubRepository(process.env, null);
+  const gitCfg = path.join(REPO_DIR, ".git", "config");
+  if (!repository && fs.existsSync(gitCfg)) {
+    repository = detectGitHubRepository({}, fs.readFileSync(gitCfg, "utf8"));
+  }
+  if (!repository && /^https:\/\/github\.com\/[^/]+\/[^/]+/.test(meta.repoUrl)) {
+    repository = meta.repoUrl.replace("https://github.com/", "").replace(/\/$/, "");
+  }
+
+  let api = null;
+  if (repository) {
+    api = await fetchReleases(repository, process.env);
+    if (!api.ok) console.warn("Release status: GitHub API unavailable for " + repository + " (" + api.reason + "); using docs/Status.md");
+  } else {
+    console.warn("Release status: GitHub repository unknown; using docs/Status.md");
+  }
+  const decision = decideReleaseStatus(statusNote, api);
+  console.log("Release status: " + decision.state + " (source: " + decision.source + (decision.tag ? ", tag: " + decision.tag : "") + ")");
+
+  if (decision.state === IN_DEVELOPMENT) return { banner: bannerHtml(meta.repoUrl), installHtml: "" };
+  if (decision.state === STABLE && statusNote) {
+    const html = renderStatusNote(statusNote.body);
+    if (html.trim()) {
+      return { banner: "", installHtml: '<section class="section release-install" data-release-status="stable"><div class="overview-box prose">' + html + "</div></section>" };
+    }
+  }
+  return { banner: "", installHtml: "" };
+}
+
+async function build() {
   const meta = getRepoMeta();
+  const analyticsWarnings = [];
+  analyticsTag = analyticsHeadTag(resolveAnalyticsConfig(loadSiteConfig(WEBSITE_DIR), analyticsWarnings));
+  for (const warning of analyticsWarnings) console.warn(warning);
   const walked = walkDocs(DOCS_DIR);
 
   // Prepare clean dist directory
@@ -609,6 +664,18 @@ function build() {
       <input class="docs-bar__filter" type="search" placeholder="Filter (⌘K)" data-nav-filter aria-label="Filter documentation notes">
     </nav>`;
   }
+
+  // Release status: banner for projects without a stable release, install section otherwise
+  const release = await resolveReleaseStatus(meta, (body) => renderMarkdown(body, {
+    currentDir: ".",
+    noteRel: "Status.md",
+    repoUrl: meta.repoUrl,
+    project: meta.repoName,
+    resolveNote,
+    resolveAsset,
+    onLink: () => {},
+  }).html);
+  releaseBanner = release.banner;
 
   // Emit each doc page
   const bySlug = new Map(notes.map((n) => [n.slug, n]));
@@ -758,7 +825,7 @@ function build() {
         ${allTags.length ? `<div class="vault-tags">${allTags.slice(0, 6).map((t) => `<span class="tag">#${escapeHtml(t)}</span>`).join("")}</div>` : ""}
       </aside>
     </section>
-
+${release.installHtml}
     <section class="section">
       <div class="section__head">
         <div>
@@ -809,4 +876,4 @@ function build() {
   console.log(`Built ${meta.repoName} website: ${notes.length} notes, ${walked.assets.length} assets -> ${DIST_DIR}`);
 }
 
-build();
+await build();
