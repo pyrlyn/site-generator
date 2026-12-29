@@ -1,6 +1,6 @@
 # pyrlyn/site-generator
 
-Shared static-site generator for Pyrlyn project websites. It reads the Obsidian vault in a project's `docs/` folder and writes a Pyrlyn landing-styled site to `website/dist/`. It uses Node.js built-ins only.
+Shared static-site generator for Pyrlyn project websites. It reads the Obsidian vault in a project's `docs/` folder and writes a Pyrlyn landing-styled site to `website/dist/`. The HTML renderer uses Node.js built-ins; Pagefind is a build-time dependency for full-text documentation search.
 
 The current release is `v1.2.1`.
 
@@ -21,6 +21,38 @@ Add these files to the project:
 - `.github/workflows/website.yml` calls the reusable workflow in `pyrlyn/ci`.
 
 Project names shown on the home page and documentation pages are lowercase. The canonical URL is `https://<repo>.pyrlyn.dev/`.
+
+## Documentation search
+
+Every generated site with Markdown notes includes a full-text, keyboard-accessible
+search dialog. Use the Search control on the documentation bar, the search icon
+on the overview page, or Ctrl+K / Command+K. Search respects the same light/dark
+theme and uses only same-origin static assets.
+
+The build runs the pinned Pagefind 1.6.0 CLI after rendering the HTML. It indexes
+the documentation article content, not navigation, footers, breadcrumbs or the
+duplicated documentation home alias. The resulting `website/dist/pagefind/`
+directory must be published with the rest of `website/dist/`. URL resolution is
+relative to the deployed site, including GitHub Pages project subpaths.
+
+For local/offline builds, install the exact CLI through mise in the generator
+checkout (`mise install`), or set `PYRLYN_PAGEFIND_BIN` to a local Pagefind 1.6.0
+executable. An installed Pagefind must match the pinned version. Otherwise the
+generator uses `npm exec --yes --package=pagefind@1.6.0 -- pagefind`; this supports
+existing consumer build shims and reusable Node CI without caller changes.
+A first build needs npm access unless the exact CLI is already installed or cached.
+For an offline cached build, set `npm_config_offline=true`. Indexing failure is a build
+failure and cannot accidentally publish a nonworking search control. Sites with no
+notes omit search. Search never contacts an external service at runtime.
+
+## Markdown filenames
+
+Use lowercase Markdown filenames for new documentation (including `readme.md`,
+`docs/home.md` and `docs/status.md`). The generator continues to recognize
+legacy uppercase names and resolves links case-insensitively. If a checkout
+contains case-equivalent Markdown notes, only the lowercase note is rendered;
+the build warns about the ignored variants rather than silently overwriting
+the route. All documentation URLs remain lowercase.
 
 ## Project logo convention
 
@@ -184,7 +216,7 @@ Serving `website/dist` locally never sends analytics, because `localhost` fails 
 ## Release status
 
 The generator shows the release status of a project on its site, using the same source as the
-project README: the shared note `docs/Status.md` in the project's `docs/` vault.
+project README: the shared note `docs/status.md` in the project's `docs/` vault (legacy `docs/Status.md` is supported).
 
 - A project **without a stable release** gets an "In development" banner at the very top of every
   page (home, docs index and each note), above the header.

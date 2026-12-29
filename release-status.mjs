@@ -1,8 +1,8 @@
 // Release status for generated sites: "In development" banner or the install section.
-// Reads the shared note docs/Status.md and asks the GitHub API whether the repository
+// Reads docs/status.md (or a legacy case variant) and asks the GitHub API whether the repository
 // has a stable (published, non-prerelease) release. Uses Node.js built-ins only.
 
-export const STATUS_NOTE = "Status.md";
+export const STATUS_NOTE = "status.md";
 export const IN_DEVELOPMENT = "in-development";
 export const STABLE = "stable";
 export const PRERELEASE = "prerelease";
@@ -104,10 +104,10 @@ export function decideReleaseStatus(statusNote, api) {
   }
   const declared = statusNote ? String(statusNote.data.release_status || "").trim().toLowerCase() : "";
   if (declared === STABLE || declared === IN_DEVELOPMENT) {
-    return { state: declared, source: "docs/Status.md", tag: statusNote.data.release_tag || "" };
+    return { state: declared, source: statusNote.sourcePath || "docs/Status.md", tag: statusNote.data.release_tag || "" };
   }
   if (declared === PRERELEASE) {
-    return { state: IN_DEVELOPMENT, source: "docs/Status.md", tag: "", prereleaseTag: statusNote.data.release_tag || "" };
+    return { state: IN_DEVELOPMENT, source: statusNote.sourcePath || "docs/Status.md", tag: "", prereleaseTag: statusNote.data.release_tag || "" };
   }
   return { state: "unknown", source: "none", tag: "" };
 }
