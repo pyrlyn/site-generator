@@ -553,6 +553,8 @@ async function build() {
 
   // Copy website/assets
   for (const f of fs.readdirSync(ASSETS_SRC)) {
+    // The generator's own logo is only used when the generator repository itself resolves it.
+    if (f === "logo.svg" || f === "logo-dark.svg") continue;
     fs.copyFileSync(path.join(ASSETS_SRC, f), path.join(DIST_DIR, "assets", f));
   }
 
