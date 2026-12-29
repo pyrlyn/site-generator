@@ -125,3 +125,82 @@ Serving `website/dist` locally never sends analytics, because `localhost` fails 
 - A page opened from a `file:` URL or an IP address sends nothing.
 - Visitors who block `googletagmanager.com` or PostHog are not counted, as on the landing.
 - Changing the IDs for all sites means a new generator release and a version bump in each project.
+
+## Release status
+
+The generator shows the release status of a project on its site, using the same source as the
+project README: the shared note `docs/Status.md` in the project's `docs/` vault.
+
+- A project **without a stable release** gets an "In development" banner at the very top of every
+  page (home, docs index and each note), above the header.
+- A project **with a stable release** gets the contents of `docs/Status.md` (its installation
+  steps) as a section on the home page, between the hero and the documentation cards. No banner
+  is shown.
+
+### How it works
+
+- `release-status.mjs` asks the GitHub API for the repository releases
+  (`GET /repos/{owner}/{repo}/releases`). A release counts as **stable** when it is published (not a
+  draft) and not marked as a prerelease. A `0.x` release that is not marked as a prerelease counts
+  as stable; tags without a GitHub release do not count.
+- The repository is `GITHUB_REPOSITORY` (set by GitHub Actions), otherwise the `origin` remote in
+  `.git/config`, otherwise the `repo` value in `docs/site.md`.
+- The request sends `GITHUB_TOKEN` (or `GH_TOKEN`) when it is set. Public repositories also work
+  without a token. In the website workflow, expose the token to the build step if you want the
+  authenticated rate limit: `env: { GITHUB_TOKEN: ${{ github.token }} }`.
+- `docs/Status.md` declares the committed status in its frontmatter, which is the offline fallback:
+
+  ```yaml
+  ---
+  title: Status
+  release_status: in-development   # or: stable
+  release_tag: v1.2.3              # optional, only for stable projects
+  tags:
+    - status
+  ---
+  ```
+
+  For a project in development the note body is the same "In development" callout as at the top
+  of `README.md`. For a stable project the note body holds the installation steps.
+- The build prints one line, for example `Release status: in-development (source: github)`.
+
+### Offline behaviour
+
+When the API cannot be reached, answers with an error, or the repository cannot be determined,
+the build prints a warning and uses `release_status` from `docs/Status.md`. When that note is
+missing too, the status is unknown and the build renders neither the banner nor the install
+section. The build never fails because of the release status.
+
+### Enable and disable
+
+The feature is on by default and needs no configuration. Set the environment variable
+`PYRLYN_SITE_RELEASE_STATUS=off` for a build to turn it off (`0`, `false`, `no` and `disabled` also
+work). It is an environment variable rather than a `website/site.json` key on purpose, so it does
+not depend on the `site.json` schema.
+
+`PYRLYN_SITE_GITHUB_API_URL` overrides the API base URL (default `GITHUB_API_URL` or
+`https://api.github.com`), which the tests use with a local fake API.
+
+### Test
+
+```bash
+node --test
+```
+
+`tests/release-status.test.mjs` checks stable-release detection (drafts, prereleases, `0.x`),
+repository detection, the disable switch, the offline fallback, and sample builds against a local
+fake GitHub API: the banner on every page, the install section on the home page, the fallback to
+`docs/Status.md` when the API fails, and the disabled build.
+
+### Limitations
+
+- The status is decided at build time. A new release does not change a published site until the
+  site is rebuilt.
+- Only the first 100 releases returned by the API are inspected.
+- A stable project without `docs/Status.md` gets no install section.
+- The banner and the install section appear only on sites built with a generator version that
+  includes this feature; projects keep their pinned version in `website/site.json` until it is
+  bumped.
+- Links in `docs/Status.md` are rendered as on its docs page, relative to the site root. Use
+  wikilinks or links to notes in `docs/`; links to repository files outside `docs/` are not
+  rewritten to GitHub.
