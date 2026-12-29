@@ -19,7 +19,15 @@ export const ANALYTICS_DEFAULTS = Object.freeze({
 const GA_ID = /^G-[A-Z0-9]+$/;
 const POSTHOG_KEY = /^phc_[A-Za-z0-9]+$/;
 const GTM_ID = /^GTM-[A-Z0-9]+$/;
-const HOSTNAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+const DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+const MAX_HOSTNAME_LENGTH = 253;
+
+// A lowercase hostname with at least two labels, e.g. "pyrlyn.dev".
+function isHostname(domain) {
+  if (domain.length > MAX_HOSTNAME_LENGTH) return false;
+  const labels = domain.split(".");
+  return labels.length >= 2 && labels.every((label) => DOMAIN_LABEL.test(label));
+}
 const HTTP_URL = /^https:\/\/[^\s"'<>]+$/;
 const OFF = new Set(["", "off", "false", "none"]);
 
@@ -50,14 +58,14 @@ export function resolveAnalyticsConfig(siteJson, warnings = []) {
   const host = a.posthogHost === undefined ? d.posthogHost : String(a.posthogHost).trim().replace(/\/+$/, "");
   if (!HTTP_URL.test(host)) warnings.push(`website/site.json analytics.posthogHost must be an https URL; using ${d.posthogHost}`);
   const domain = a.allowedDomain === undefined ? d.allowedDomain : String(a.allowedDomain).trim().toLowerCase();
-  if (!HOSTNAME.test(domain)) warnings.push(`website/site.json analytics.allowedDomain is not a hostname; using ${d.allowedDomain}`);
+  if (!isHostname(domain)) warnings.push(`website/site.json analytics.allowedDomain is not a hostname; using ${d.allowedDomain}`);
   return {
     enabled: a.enabled === undefined ? d.enabled : a.enabled !== false && a.enabled !== "false",
     gaMeasurementId: pickId(a.gaMeasurementId, d.gaMeasurementId, GA_ID, "gaMeasurementId", warnings),
     posthogKey: pickId(a.posthogKey, d.posthogKey, POSTHOG_KEY, "posthogKey", warnings),
     posthogHost: HTTP_URL.test(host) ? host : d.posthogHost,
     gtmContainerId: pickId(a.gtmContainerId, d.gtmContainerId, GTM_ID, "gtmContainerId", warnings),
-    allowedDomain: HOSTNAME.test(domain) ? domain : d.allowedDomain,
+    allowedDomain: isHostname(domain) ? domain : d.allowedDomain,
   };
 }
 
