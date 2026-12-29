@@ -188,9 +188,16 @@ project README: the shared note `docs/Status.md` in the project's `docs/` vault.
 
 - A project **without a stable release** gets an "In development" banner at the very top of every
   page (home, docs index and each note), above the header.
-- A project **with a stable release** gets the contents of `docs/Status.md` (its installation
-  steps) as a section on the home page, between the hero and the documentation cards. No banner
-  is shown.
+- A project **with a stable release** gets verified installation instructions from
+  `docs/Status.md` immediately after its title and description in the home-page hero. If the note is
+  absent, empty or describes a different release, a link to the confirmed GitHub release is shown
+  instead. No banner is shown.
+- A project **with a published prerelease only** retains the "In development" banner and gets an
+  explicitly labeled preview installation section. The matching committed preview note or the
+  confirmed GitHub prerelease is used; a draft is never promoted.
+- A project **with no published releases** gets a prominent GitHub source link, not a guessed
+  package-manager command or download. The clone command for development is in a smaller,
+  secondary section below the documentation and overview.
 
 ### How it works
 
@@ -208,15 +215,22 @@ project README: the shared note `docs/Status.md` in the project's `docs/` vault.
   ```yaml
   ---
   title: Status
-  release_status: in-development   # or: stable
-  release_tag: v1.2.3              # optional, only for stable projects
+  release_status: in-development   # or: stable, prerelease
+  release_tag: v1.2.3              # stable/prerelease tag; required for offline preview
   tags:
     - status
   ---
   ```
 
   For a project in development the note body is the same "In development" callout as at the top
-  of `README.md`. For a stable project the note body holds the installation steps.
+  of `README.md`. For a stable or prerelease project the note body holds verified end-user
+  installation steps in the same order as the near-top installation section in `README.md`:
+  Homebrew, then mise when available, then the published GitHub release. Omit unavailable methods.
+  Include any genuine platform constraints and versions. Keep clone, compilation and contributor
+  instructions in the later development section of README/docs, not in the installation note.
+  The generator preserves the authored ordering and never invents an installer command. The old
+  `install` value in `docs/site.md` is retained only for an explicit source clone command; move
+  any real end-user installer to the release note instead.
 - The build prints one line, for example `Release status: in-development (source: github)`.
 
 ### Offline behaviour
@@ -252,7 +266,8 @@ fake GitHub API: the banner on every page, the install section on the home page,
 - The status is decided at build time. A new release does not change a published site until the
   site is rebuilt.
 - Only the first 100 releases returned by the API are inspected.
-- A stable project without `docs/Status.md` gets no install section.
+- A published release without a matching `docs/Status.md` gets the GitHub release link rather
+  than a fabricated package-manager command.
 - The banner and the install section appear only on sites built with a generator version that
   includes this feature; projects keep their pinned version in `website/site.json` until it is
   bumped.

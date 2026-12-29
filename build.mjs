@@ -15,6 +15,7 @@ import {
   releaseStatusDisabled,
   IN_DEVELOPMENT,
   STABLE,
+  PRERELEASE,
 } from "./release-status.mjs";
 
 const GENERATOR_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -410,9 +411,13 @@ function getRepoMeta() {
 
   const title = String(siteMeta.title || repoName).toLowerCase();
   const tagline = siteMeta.tagline || firstParagraph(readmeText) || `Open-source project in the Pyrlyn organization.`;
-  const install = siteMeta.install || `git clone https://github.com/pyrlyn/${repoName}.git`;
   const status = siteMeta.status || "Open source · Pyrlyn";
   const repoUrl = siteMeta.repo || `https://github.com/pyrlyn/${repoName}`;
+  // A source checkout is not an end-user installation method. Keep the legacy
+  // explicit clone command for projects that customize their development checkout;
+  // other installation commands now belong in the verified release note.
+  const sourceCommand = /^git clone\s/.test(String(siteMeta.install || ""))
+    ? siteMeta.install : `git clone ${repoUrl.replace(/\/$/, "").replace(/\.git$/, "")}.git`;
   const palette = ACCENTS[hashIndex(repoName, ACCENTS.length)];
   const accent = siteMeta.accent || palette.dark;
   const accent2 = palette.dark2;
@@ -421,7 +426,7 @@ function getRepoMeta() {
   const siteConfig = loadSiteConfig(WEBSITE_DIR);
   const logo = resolveProjectLogo(REPO_DIR, siteConfig);
 
-  return { repoName, title, tagline, install, status, repoUrl, accent, accent2, accentLight, hasObsidian, logo };
+  return { repoName, title, tagline, sourceCommand, status, repoUrl, accent, accent2, accentLight, hasObsidian, logo };
 }
 
 const PYRLYN_MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 6H10L20 16L10 26H4L14 16Z"/><path fill="var(--accent)" d="M18 22h10v4h-10z"/></svg>';
@@ -503,7 +508,8 @@ ${releaseBanner ? "  " + releaseBanner + "\n" : ""}  <div class="mesh" aria-hidd
 </html>`;
 }
 
-// Resolves the release status and, for stable projects, the install section from docs/Status.md.
+// Resolve release availability independently of the authored installation instructions.
+// Never guess a package-manager command or promote stale instructions for a different status/tag.
 async function resolveReleaseStatus(meta, renderStatusNote) {
   if (releaseStatusDisabled(process.env)) return { banner: "", installHtml: "" };
   const statusPath = path.join(DOCS_DIR, "Status.md");
@@ -514,8 +520,9 @@ async function resolveReleaseStatus(meta, renderStatusNote) {
   if (!repository && fs.existsSync(gitCfg)) {
     repository = detectGitHubRepository({}, fs.readFileSync(gitCfg, "utf8"));
   }
-  if (!repository && /^https:\/\/github\.com\/[^/]+\/[^/]+/.test(meta.repoUrl)) {
-    repository = meta.repoUrl.replace("https://github.com/", "").replace(/\/$/, "");
+  if (!repository) {
+    const match = meta.repoUrl.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/);
+    if (match?.[1]) repository = match[1];
   }
 
   let api = null;
@@ -528,14 +535,27 @@ async function resolveReleaseStatus(meta, renderStatusNote) {
   const decision = decideReleaseStatus(statusNote, api);
   console.log("Release status: " + decision.state + " (source: " + decision.source + (decision.tag ? ", tag: " + decision.tag : "") + ")");
 
-  if (decision.state === IN_DEVELOPMENT) return { banner: bannerHtml(meta.repoUrl), installHtml: "" };
-  if (decision.state === STABLE && statusNote) {
-    const html = renderStatusNote(statusNote.body);
-    if (html.trim()) {
-      return { banner: "", installHtml: '<section class="section release-install" data-release-status="stable"><div class="overview-box prose">' + html + "</div></section>" };
-    }
+  const preview = decision.state === IN_DEVELOPMENT && !!decision.prereleaseTag;
+  const banner = decision.state === IN_DEVELOPMENT ? bannerHtml(meta.repoUrl, preview) : "";
+  const installState = decision.state === STABLE ? STABLE : preview ? PRERELEASE : "";
+  if (!installState) return { banner, installHtml: "" };
+
+  const tag = preview ? decision.prereleaseTag : decision.tag;
+  const noteStatus = String(statusNote?.data.release_status || "").trim().toLowerCase();
+  const noteTag = statusNote?.data.release_tag || "";
+  const noteMatches = noteStatus === installState && (!tag || !noteTag || noteTag === tag);
+  let html = noteMatches ? renderStatusNote(statusNote.body).trim() : "";
+  // A published GitHub release is a valid fallback even when no binary assets
+  // are attached; use a neutral release link, not a claim of a ready-made binary.
+  if (!html && repository) {
+    const releaseUrl = `https://github.com/${repository}/releases${tag ? "/tag/" + encodeURIComponent(tag) : ""}`;
+    html = `<h2>${preview ? "Preview installation" : "Installation"}</h2><p><a class="btn btn--primary release-install__release" href="${escapeHtml(releaseUrl)}" target="_blank" rel="noopener noreferrer">Get the ${preview ? "preview " : ""}release on GitHub →</a></p>`;
   }
-  return { banner: "", installHtml: "" };
+  if (!html) return { banner, installHtml: "" };
+  const notice = preview
+    ? '<p class="release-install__notice"><strong>Preview release.</strong> No stable release is available yet.</p>'
+    : "";
+  return { banner, installHtml: '<section class="section release-install" data-release-status="' + installState + '" aria-label="Installation"><div class="overview-box prose">' + notice + html + "</div></section>" };
 }
 
 async function build() {
@@ -798,13 +818,13 @@ async function build() {
         </div>
         <h1 class="hero__title${meta.logo ? " hero__title--logo" : ""}">${meta.logo ? renderProjectLogo(meta, "", "hero") + '<span class="hero__name">' + escapeHtml(meta.title) + '<span class="hero__dot">.</span>' + '</span>' : escapeHtml(meta.title) + '<span class="hero__dot">.</span>'}</h1>
         <p class="hero__lead">${escapeHtml(meta.tagline)}</p>
-        <div class="cmd">
-          <span class="cmd__text"><span class="cmd__prompt">$</span>${escapeHtml(meta.install)}</span>
-          <button class="cmd__copy" type="button" data-copy="${escapeHtml(meta.install)}">Copy</button>
-        </div>
+        ${release.installHtml}
         <div class="hero__ctas">
-          <a class="btn btn--primary" href="docs/index.html">Read documentation →</a>
-          <a class="btn btn--glass" href="${escapeHtml(meta.repoUrl)}" target="_blank" rel="noopener noreferrer">${GITHUB_ICON} View on GitHub</a>
+          ${release.installHtml
+            ? `<a class="btn btn--glass" href="docs/index.html">Read documentation →</a>
+          <a class="btn btn--glass" href="${escapeHtml(meta.repoUrl)}" target="_blank" rel="noopener noreferrer">${GITHUB_ICON} View source on GitHub</a>`
+            : `<a class="btn btn--primary" href="${escapeHtml(meta.repoUrl)}" target="_blank" rel="noopener noreferrer">${GITHUB_ICON} View source on GitHub</a>
+          <a class="btn btn--glass" href="docs/index.html">Read documentation →</a>`}
         </div>
       </div>
 
@@ -825,7 +845,6 @@ async function build() {
         ${allTags.length ? `<div class="vault-tags">${allTags.slice(0, 6).map((t) => `<span class="tag">#${escapeHtml(t)}</span>`).join("")}</div>` : ""}
       </aside>
     </section>
-${release.installHtml}
     <section class="section">
       <div class="section__head">
         <div>
@@ -853,6 +872,17 @@ ${release.installHtml}
         <div class="hero__ctas">
           <a class="btn btn--glass btn--sm" href="docs/index.html">Browse full vault</a>
           <a class="btn btn--glass btn--sm" href="${escapeHtml(meta.repoUrl)}/issues" target="_blank" rel="noopener noreferrer">Issues &amp; discussions</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section development" aria-label="Development">
+      <div class="overview-box">
+        <h2>Development / source checkout</h2>
+        <p>To work on the project itself, clone its repository and follow the development instructions.</p>
+        <div class="cmd">
+          <span class="cmd__text"><span class="cmd__prompt">$</span>${escapeHtml(meta.sourceCommand)}</span>
+          <button class="cmd__copy" type="button" data-copy="${escapeHtml(meta.sourceCommand)}">Copy</button>
         </div>
       </div>
     </section>`;

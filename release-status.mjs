@@ -5,6 +5,7 @@
 export const STATUS_NOTE = "Status.md";
 export const IN_DEVELOPMENT = "in-development";
 export const STABLE = "stable";
+export const PRERELEASE = "prerelease";
 
 const API_TIMEOUT_MS = 10_000;
 const RELEASES_PER_PAGE = 100;
@@ -41,6 +42,14 @@ export function pickStableRelease(releases) {
   if (!stable.length) return { stable: false };
   stable.sort((a, b) => String(b.published_at || b.created_at || "").localeCompare(String(a.published_at || a.created_at || "")));
   return { stable: true, tag: stable[0].tag_name || "", publishedAt: stable[0].published_at || null };
+}
+
+/** A published preview is usable, but it never makes the project stable. */
+function pickPrereleaseTag(releases) {
+  if (!Array.isArray(releases)) return "";
+  const previews = releases.filter((r) => r && !r.draft && r.prerelease === true && r.tag_name);
+  previews.sort((a, b) => String(b.published_at || b.created_at || "").localeCompare(String(a.published_at || a.created_at || "")));
+  return previews[0]?.tag_name || "";
 }
 
 /**
@@ -84,16 +93,21 @@ export function readStatusFrontmatter(raw) {
  * Decides the release status.
  * statusNote: { data, body } of docs/Status.md, or null when the file does not exist.
  * api: result of fetchReleases, or null when the API was not queried.
- * Returns { state: "in-development" | "stable" | "unknown", source, tag }.
+ * Returns { state: "in-development" | "stable" | "unknown", source, tag }
+ * with a prereleaseTag when a published preview is available.
  */
 export function decideReleaseStatus(statusNote, api) {
   if (api && api.ok) {
     const picked = pickStableRelease(api.releases);
-    return { state: picked.stable ? STABLE : IN_DEVELOPMENT, source: "github", tag: picked.tag || "" };
+    if (picked.stable) return { state: STABLE, source: "github", tag: picked.tag || "" };
+    return { state: IN_DEVELOPMENT, source: "github", tag: "", prereleaseTag: pickPrereleaseTag(api.releases) };
   }
   const declared = statusNote ? String(statusNote.data.release_status || "").trim().toLowerCase() : "";
   if (declared === STABLE || declared === IN_DEVELOPMENT) {
     return { state: declared, source: "docs/Status.md", tag: statusNote.data.release_tag || "" };
+  }
+  if (declared === PRERELEASE) {
+    return { state: IN_DEVELOPMENT, source: "docs/Status.md", tag: "", prereleaseTag: statusNote.data.release_tag || "" };
   }
   return { state: "unknown", source: "none", tag: "" };
 }
@@ -101,9 +115,10 @@ export function decideReleaseStatus(statusNote, api) {
 export const BANNER_TEXT = "In development. This project has no stable release yet.";
 
 /** HTML for the banner shown at the top of every page. */
-export function bannerHtml(repoUrl) {
+export function bannerHtml(repoUrl, hasPreview = false) {
   const link = repoUrl
-    ? ' <a href="' + escapeAttr(repoUrl) + '/releases" target="_blank" rel="noopener noreferrer">Releases</a>'
+    ? ' <a href="' + escapeAttr(repoUrl.replace(/\/$/, "") + (hasPreview ? "/releases" : "")) +
+      '" target="_blank" rel="noopener noreferrer">' + (hasPreview ? "Preview releases" : "View source on GitHub") + '</a>'
     : "";
   return (
     '<div class="release-banner" role="status" data-release-status="in-development" ' +
