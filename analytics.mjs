@@ -29,6 +29,12 @@ function isHostname(domain) {
   return labels.length >= 2 && labels.every((label) => DOMAIN_LABEL.test(label));
 }
 const HTTP_URL = /^https:\/\/[^\s"'<>]+$/;
+function stripTrailingSlashes(value) {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end--;
+  return value.slice(0, end);
+}
+
 const OFF = new Set(["", "off", "false", "none"]);
 
 function pickId(value, fallback, pattern, field, warnings) {
@@ -55,7 +61,7 @@ export function resolveAnalyticsConfig(siteJson, warnings = []) {
     return { ...d };
   }
   const a = raw ?? {};
-  const host = a.posthogHost === undefined ? d.posthogHost : String(a.posthogHost).trim().replace(/\/+$/, "");
+  const host = a.posthogHost === undefined ? d.posthogHost : stripTrailingSlashes(String(a.posthogHost).trim());
   if (!HTTP_URL.test(host)) warnings.push(`website/site.json analytics.posthogHost must be an https URL; using ${d.posthogHost}`);
   const domain = a.allowedDomain === undefined ? d.allowedDomain : String(a.allowedDomain).trim().toLowerCase();
   if (!isHostname(domain)) warnings.push(`website/site.json analytics.allowedDomain is not a hostname; using ${d.allowedDomain}`);
