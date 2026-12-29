@@ -438,6 +438,20 @@ html[data-mode="light"] .vault-list a { background: rgb(10 20 35 / .02); }
   box-shadow: var(--glass-edge), var(--shadow-1);
 }
 
+/* End-user installation is the first action in the hero, not a source checkout. */
+.hero > * { min-width: 0; }
+.hero .release-install { padding: 0; margin-bottom: 22px; }
+.release-install .overview-box { padding: 20px; min-width: 0; }
+.release-install .prose > :first-child { margin-top: 0; }
+.release-install .prose > :last-child { margin-bottom: 0; }
+.release-install .prose .release-install__release { color: var(--on-accent); text-decoration: none; }
+.release-install__notice { font-size: var(--fs-sm); color: var(--muted); }
+.development { padding-top: 0; }
+.development .overview-box { font-size: var(--fs-sm); color: var(--muted); }
+.development h2 { margin: 0 0 8px; font-size: 1rem; color: var(--fg); }
+.development p { margin: 0 0 14px; }
+.development .cmd { margin-bottom: 0; }
+
 .docs-shell {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr) 220px;

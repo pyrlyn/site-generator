@@ -46,6 +46,12 @@ const STABLE_NOTE = [
   "brew install pyrlyn/tap/demo",
   "```",
   "",
+  "```sh",
+  "mise use -g github:pyrlyn/demo@1.2.3",
+  "```",
+  "",
+  "[GitHub Releases](https://github.com/pyrlyn/demo/releases).",
+  "",
   "See [[Usage]] for details.",
   "",
 ].join("\n");
@@ -131,11 +137,11 @@ const readDist = (root, rel) => fs.readFileSync(path.join(root, "website", "dist
 const BANNER = 'data-release-status="in-development"';
 const INSTALL = 'class="section release-install"';
 
-test("build shows the banner on every page when GitHub reports no stable release", async () => {
+test("build shows the banner and source-first CTA when GitHub has no published release", async () => {
   const seen = [];
   const api = await fakeApi((req) => {
     seen.push({ url: req.url, auth: req.headers.authorization || "" });
-    return { status: 200, body: [{ tag_name: "v0.0.4", prerelease: true, draft: false }] };
+    return { status: 200, body: [{ tag_name: "v0.0.4", prerelease: true, draft: true }] };
   });
   try {
     // The committed note says stable, but the API says there is no stable release: the API wins.
@@ -153,6 +159,11 @@ test("build shows the banner on every page when GitHub reports no stable release
       assert.ok(!html.includes(INSTALL), page);
       assert.ok(html.indexOf(BANNER) < html.indexOf('<div class="hdr-wrap">'), page + ": banner above the header");
     }
+    const home = readDist(root, "index.html");
+    assert.match(home, /class="btn btn--primary" href="https:\/\/github\.com\/pyrlyn\/demo"[^>]*>.*View source on GitHub/);
+    assert.ok(!home.includes("brew install pyrlyn/tap/demo"));
+    assert.ok(!home.includes("/releases/tag/"));
+    assert.ok(home.indexOf("git clone") > home.indexOf("Start exploring the vault"));
   } finally {
     api.server.close();
   }
@@ -172,8 +183,82 @@ test("build adds the install section from docs/Status.md when a stable release e
     assert.ok(!home.includes(BANNER));
     assert.ok(home.includes(INSTALL));
     assert.ok(home.includes("brew install pyrlyn/tap/demo"));
+    assert.ok(home.indexOf('class="hero"') < home.indexOf(INSTALL));
+    assert.ok(home.indexOf(INSTALL) < home.indexOf('class="vault-card"'));
+    assert.ok(home.indexOf("brew install") < home.indexOf("mise use -g"));
+    assert.ok(home.indexOf("mise use -g") < home.indexOf("GitHub Releases"));
+    assert.ok(home.indexOf("git clone") > home.indexOf("Start exploring the vault"));
+    assert.ok(home.indexOf("git clone") > home.indexOf("Development / source checkout"));
     assert.ok(home.includes('href="docs/usage.html"'), "wikilink in Status.md resolves from the home page");
     assert.ok(!readDist(root, "docs/usage.html").includes(INSTALL));
+  } finally {
+    api.server.close();
+  }
+});
+
+test("build falls back to the confirmed stable release when install instructions are absent or stale", async () => {
+  const api = await fakeApi(() => ({ status: 200, body: [
+    { tag_name: "v1.3.0", prerelease: false, draft: false, published_at: "2026-12-20T00:00:00Z" },
+  ] }));
+  try {
+    for (const note of [null, IN_DEV_NOTE, STABLE_NOTE, STABLE_NOTE.replace("release_tag: v1.2.3\n", "")]) {
+      const root = makeProject(note);
+      const run = await runBuild(root, { GITHUB_REPOSITORY: "pyrlyn/demo", PYRLYN_SITE_GITHUB_API_URL: api.url });
+      assert.equal(run.status, 0, run.stderr);
+      const home = readDist(root, "index.html");
+      assert.ok(!home.includes(BANNER));
+      assert.ok(home.includes(INSTALL));
+      assert.ok(home.includes('href="https://github.com/pyrlyn/demo/releases/tag/v1.3.0"'));
+      assert.ok(home.includes("Get the release on GitHub"));
+      assert.ok(!home.includes("brew install pyrlyn/tap/demo"));
+      assert.ok(home.indexOf(INSTALL) < home.indexOf('class="vault-card"'));
+    }
+  } finally {
+    api.server.close();
+  }
+});
+
+const PREVIEW_NOTE = STABLE_NOTE.replace("release_status: stable", "release_status: prerelease")
+  .replaceAll("v1.2.3", "v0.0.4").replaceAll("@1.2.3", "@0.0.4")
+  .replace("Latest stable release", "Preview release");
+
+test("published previews preserve the in-development banner and display only matching preview instructions", async () => {
+  const api = await fakeApi(() => ({ status: 200, body: [
+    { tag_name: "v0.0.5", prerelease: true, draft: true, published_at: "2026-12-22T00:00:00Z" },
+    { tag_name: "v0.0.4", prerelease: true, draft: false, published_at: "2026-12-20T00:00:00Z" },
+  ] }));
+  try {
+    for (const note of [PREVIEW_NOTE, PREVIEW_NOTE.replace("release_tag: v0.0.4\n", ""), STABLE_NOTE, IN_DEV_NOTE, null]) {
+      const root = makeProject(note);
+      const run = await runBuild(root, { GITHUB_REPOSITORY: "pyrlyn/demo", PYRLYN_SITE_GITHUB_API_URL: api.url });
+      assert.equal(run.status, 0, run.stderr);
+      const home = readDist(root, "index.html");
+      assert.ok(home.includes(BANNER));
+      assert.ok(home.includes(INSTALL));
+      assert.ok(home.includes('data-release-status="prerelease"'));
+      assert.ok(home.includes("Preview release."));
+      assert.ok(home.includes('href="https://github.com/pyrlyn/demo/releases/tag/v0.0.4"'));
+      assert.ok(!home.includes("/releases/tag/v0.0.5"));
+      assert.equal(home.includes("brew install pyrlyn/tap/demo"), note === PREVIEW_NOTE);
+      assert.ok(home.indexOf(INSTALL) < home.indexOf('class="vault-card"'));
+      assert.ok(!readDist(root, "docs/usage.html").includes(INSTALL));
+    }
+  } finally {
+    api.server.close();
+  }
+});
+
+test("an empty release API overrides an offline preview note and never advertises its installer", async () => {
+  const api = await fakeApi(() => ({ status: 200, body: [] }));
+  try {
+    const root = makeProject(PREVIEW_NOTE);
+    const run = await runBuild(root, { GITHUB_REPOSITORY: "pyrlyn/demo", PYRLYN_SITE_GITHUB_API_URL: api.url });
+    assert.equal(run.status, 0, run.stderr);
+    const home = readDist(root, "index.html");
+    assert.ok(home.includes(BANNER));
+    assert.ok(!home.includes(INSTALL));
+    assert.ok(!home.includes("brew install pyrlyn/tap/demo"));
+    assert.ok(!home.includes("/releases/tag/"));
   } finally {
     api.server.close();
   }
@@ -194,6 +279,17 @@ test("build falls back to docs/Status.md when the GitHub API fails", async () =>
     assert.match(stableRun.stdout, /Release status: stable \(source: docs\/Status\.md/);
     assert.ok(readDist(stableRoot, "index.html").includes(INSTALL));
     assert.ok(!readDist(stableRoot, "index.html").includes(BANNER));
+    const legacyStableRoot = makeProject(STABLE_NOTE.replace("release_tag: v1.2.3\n", ""));
+    const legacyStableRun = await runBuild(legacyStableRoot, { GITHUB_REPOSITORY: "pyrlyn/demo", PYRLYN_SITE_GITHUB_API_URL: api.url });
+    assert.equal(legacyStableRun.status, 0, legacyStableRun.stderr);
+    assert.ok(readDist(legacyStableRoot, "index.html").includes("brew install pyrlyn/tap/demo"), "legacy offline stable install remains visible");
+    const previewRoot = makeProject(PREVIEW_NOTE);
+    const previewRun = await runBuild(previewRoot, { GITHUB_REPOSITORY: "pyrlyn/demo", PYRLYN_SITE_GITHUB_API_URL: api.url });
+    assert.equal(previewRun.status, 0, previewRun.stderr);
+    const preview = readDist(previewRoot, "index.html");
+    assert.ok(preview.includes(BANNER));
+    assert.ok(preview.includes('data-release-status="prerelease"'));
+    assert.ok(preview.includes("brew install pyrlyn/tap/demo"));
   } finally {
     api.server.close();
   }
@@ -212,4 +308,20 @@ test("build renders nothing when offline and docs/Status.md is missing, and can 
   assert.equal(off.status, 0, off.stderr);
   assert.ok(!readDist(devRoot, "index.html").includes(BANNER));
   assert.ok(!off.stdout.includes("Release status:"));
+  assert.ok(!readDist(devRoot, "index.html").includes(INSTALL));
+});
+
+test("legacy docs/site.md install command cannot masquerade as a supported release", async () => {
+  const api = await fakeApi(() => ({ status: 200, body: [] }));
+  try {
+    const root = makeProject(IN_DEV_NOTE);
+    fs.writeFileSync(path.join(root, "docs", "site.md"), "---\nrepo: https://github.com/pyrlyn/demo\ninstall: brew install imaginary-demo\n---\n");
+    const run = await runBuild(root, { GITHUB_REPOSITORY: "pyrlyn/demo", PYRLYN_SITE_GITHUB_API_URL: api.url });
+    assert.equal(run.status, 0, run.stderr);
+    const home = readDist(root, "index.html");
+    assert.ok(!home.includes("imaginary-demo"));
+    assert.ok(home.includes("git clone https://github.com/pyrlyn/demo.git"));
+  } finally {
+    api.server.close();
+  }
 });

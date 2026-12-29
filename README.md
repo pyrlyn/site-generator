@@ -2,7 +2,7 @@
 
 Shared static-site generator for Pyrlyn project websites. It reads the Obsidian vault in a project's `docs/` folder and writes a Pyrlyn landing-styled site to `website/dist/`. It uses Node.js built-ins only.
 
-The current release is `v1.1.1`.
+The current release is `v1.2.0`.
 
 ## Connect a repository
 
@@ -13,7 +13,7 @@ Add these files to the project:
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.1.1"
+  "version": "v1.2.0"
 }
 ```
 
@@ -43,7 +43,7 @@ When a repository needs a custom path, `website/site.json` accepts an optional t
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.1.1",
+  "version": "v1.2.0",
   "logo": "brand/logo.svg"
 }
 ```
@@ -53,7 +53,7 @@ Or with explicit light and dark variants:
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.1.1",
+  "version": "v1.2.0",
   "logo": {
     "light": "brand/logo.svg",
     "dark": "brand/logo-dark.svg"
@@ -94,7 +94,7 @@ node --test
 
 ## Update the pinned version
 
-Change `version` in `website/site.json` to the new exact tag, for example `v1.1.1`. Do not pin `main`. Rebuild and commit the version bump.
+Change `version` in `website/site.json` to the new exact tag, for example `v1.2.0`. Do not pin `main`. Rebuild and commit the version bump.
 
 ## CI
 
@@ -134,7 +134,7 @@ Analytics is on by default with the pyrlyn.dev IDs; nothing needs to be added to
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.1.0",
+  "version": "v1.2.0",
   "analytics": {
     "enabled": true,
     "gaMeasurementId": "G-61CRNDXXYK",
@@ -188,9 +188,17 @@ project README: the shared note `docs/Status.md` in the project's `docs/` vault.
 
 - A project **without a stable release** gets an "In development" banner at the very top of every
   page (home, docs index and each note), above the header.
-- A project **with a stable release** gets the contents of `docs/Status.md` (its installation
-  steps) as a section on the home page, between the hero and the documentation cards. No banner
-  is shown.
+- A project **with a stable release** gets verified installation instructions from
+  `docs/Status.md` immediately after its title and description in the home-page hero. If the note is
+  absent, empty, lacks a confirmed release tag or describes a different release, a link to the
+  confirmed GitHub release is shown
+  instead. No banner is shown.
+- A project **with a published prerelease only** retains the "In development" banner and gets an
+  explicitly labeled preview installation section. The matching committed preview note or the
+  confirmed GitHub prerelease is used; a draft is never promoted.
+- A project **with no published releases** gets a prominent GitHub source link, not a guessed
+  package-manager command or download. The clone command for development is in a smaller,
+  secondary section below the documentation and overview.
 
 ### How it works
 
@@ -208,15 +216,25 @@ project README: the shared note `docs/Status.md` in the project's `docs/` vault.
   ```yaml
   ---
   title: Status
-  release_status: in-development   # or: stable
-  release_tag: v1.2.3              # optional, only for stable projects
+  release_status: in-development   # or: stable, prerelease
+  release_tag: v1.2.3              # exact stable/prerelease tag
   tags:
     - status
   ---
   ```
 
   For a project in development the note body is the same "In development" callout as at the top
-  of `README.md`. For a stable project the note body holds the installation steps.
+  of `README.md`. For a stable or prerelease project the note body holds verified end-user
+  installation steps in the same order as the near-top installation section in `README.md`:
+  Homebrew, then mise when available, then the published GitHub release. Omit unavailable methods.
+  Include any genuine platform constraints and versions. Keep clone, compilation and contributor
+  instructions in the later development section of README/docs, not in the installation note.
+  When GitHub returns a published tag, the note must declare that exact tag; an unversioned
+  or mismatched note falls back to the published release link. Offline, an older stable note
+  without a tag is still accepted, while a preview note requires its committed tag.
+  The generator preserves the authored ordering and never invents an installer command. The old
+  `install` value in `docs/site.md` is retained only for an explicit source clone command; move
+  any real end-user installer to the release note instead.
 - The build prints one line, for example `Release status: in-development (source: github)`.
 
 ### Offline behaviour
@@ -252,7 +270,8 @@ fake GitHub API: the banner on every page, the install section on the home page,
 - The status is decided at build time. A new release does not change a published site until the
   site is rebuilt.
 - Only the first 100 releases returned by the API are inspected.
-- A stable project without `docs/Status.md` gets no install section.
+- A published release without a matching `docs/Status.md` gets the GitHub release link rather
+  than a fabricated package-manager command.
 - The banner and the install section appear only on sites built with a generator version that
   includes this feature; projects keep their pinned version in `website/site.json` until it is
   bumped.
