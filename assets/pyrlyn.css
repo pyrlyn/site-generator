@@ -809,3 +809,14 @@ html[data-mode="light"] .vault-list a { background: rgb(10 20 35 / .02); }
 @media (max-width: 720px) {
   .docs-bar__filter { display: none; }
 }
+
+/* Project logo (header + hero) */
+.brand__proj-logo { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; flex-shrink: 0; }
+.brand__proj-logo .proj-logo__img { width: 20px; height: 20px; object-fit: contain; }
+.hero__logo { margin: 16px 0 12px; display: inline-flex; align-items: center; justify-content: center; }
+.hero__logo .proj-logo__img { width: 56px; height: 56px; object-fit: contain; }
+.proj-logo__img { display: block; }
+.proj-logo__img--light { display: none; }
+.proj-logo__img--dark { display: block; }
+html[data-mode="light"] .proj-logo__img--light { display: block; }
+html[data-mode="light"] .proj-logo__img--dark { display: none; }

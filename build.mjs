@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadSiteConfig, resolveProjectLogo } from "./lib/site-config.mjs";
 
 const GENERATOR_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_DIR = path.resolve(process.env.PYRLYN_SITE_ROOT || process.cwd());
@@ -406,14 +407,29 @@ function getRepoMeta() {
   const accent2 = palette.dark2;
   const accentLight = palette.light;
   const hasObsidian = fs.existsSync(OBSIDIAN_DIR);
+  const siteConfig = loadSiteConfig(WEBSITE_DIR);
+  const logo = resolveProjectLogo(REPO_DIR, siteConfig);
 
-  return { repoName, title, tagline, install, status, repoUrl, accent, accent2, accentLight, hasObsidian };
+  return { repoName, title, tagline, install, status, repoUrl, accent, accent2, accentLight, hasObsidian, logo };
 }
 
 const PYRLYN_MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 6H10L20 16L10 26H4L14 16Z"/><path fill="var(--accent)" d="M18 22h10v4h-10z"/></svg>';
 const GITHUB_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.7-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>';
 const SUN_ICON = '<svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>';
 const MOON_ICON = '<svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
+
+function renderProjectLogo(meta, rootPrefix, placement) {
+  if (!meta.logo) return "";
+  const isHero = placement === "hero";
+  const size = isHero ? 56 : 20;
+  const alt = isHero ? escapeHtml(meta.title) + " logo" : "";
+  const lightSrc = rootPrefix + "assets/" + meta.logo.lightDest;
+  const imgs = meta.logo.darkDest
+    ? '<img class="proj-logo__img proj-logo__img--light" src="' + lightSrc + '" alt="' + alt + '" width="' + size + '" height="' + size + '"><img class="proj-logo__img proj-logo__img--dark" src="' + rootPrefix + 'assets/' + meta.logo.darkDest + '" alt="' + alt + '" width="' + size + '" height="' + size + '">'
+    : '<img class="proj-logo__img" src="' + lightSrc + '" alt="' + alt + '" width="' + size + '" height="' + size + '">';
+  if (isHero) return '<div class="hero__logo">' + imgs + '</div>';
+  return '<span class="brand__proj-logo" aria-hidden="true">' + imgs + '</span>';
+}
 
 function pageShell({ meta, pageTitle, description, rootPrefix, activeNav, body, canonicalPath = "" }) {
   return `<!doctype html>
@@ -435,6 +451,7 @@ function pageShell({ meta, pageTitle, description, rootPrefix, activeNav, body, 
         <span class="brand__mark">${PYRLYN_MARK}</span>
         <span>pyrlyn</span>
         <span class="brand__sep">/</span>
+        ${renderProjectLogo(meta, rootPrefix, "header")}
         <span class="brand__proj">${escapeHtml(meta.repoName)}</span>
       </a>
       <nav class="nav" aria-label="Primary">
@@ -482,6 +499,14 @@ function build() {
   // Copy website/assets
   for (const f of fs.readdirSync(ASSETS_SRC)) {
     fs.copyFileSync(path.join(ASSETS_SRC, f), path.join(DIST_DIR, "assets", f));
+  }
+
+  // Copy resolved project logo (if present)
+  if (meta.logo) {
+    fs.copyFileSync(meta.logo.lightAbs, path.join(DIST_DIR, "assets", meta.logo.lightDest));
+    if (meta.logo.darkAbs && meta.logo.darkDest) {
+      fs.copyFileSync(meta.logo.darkAbs, path.join(DIST_DIR, "assets", meta.logo.darkDest));
+    }
   }
 
   // Copy doc image/svg assets
@@ -704,6 +729,7 @@ function build() {
           <span class="pill"><span class="pill__dot"></span>${escapeHtml(meta.status)}</span>
           <span class="pill pill--accent">${meta.hasObsidian ? "Obsidian vault" : "Docs"} · ${notes.length} ${notes.length === 1 ? "note" : "notes"}</span>
         </div>
+        ${renderProjectLogo(meta, "", "hero")}
         <h1 class="hero__title">${escapeHtml(meta.title)}<span class="hero__dot">.</span></h1>
         <p class="hero__lead">${escapeHtml(meta.tagline)}</p>
         <div class="cmd">
