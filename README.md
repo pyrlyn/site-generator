@@ -2,7 +2,7 @@
 
 Shared static-site generator for Pyrlyn project websites. It reads the Obsidian vault in a project's `docs/` folder and writes a Pyrlyn landing-styled site to `website/dist/`. It uses Node.js built-ins only.
 
-The current release is `v1.2.0`.
+The current release is `v1.2.1`.
 
 ## Connect a repository
 
@@ -13,7 +13,7 @@ Add these files to the project:
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.2.0"
+  "version": "v1.2.1"
 }
 ```
 
@@ -43,7 +43,7 @@ When a repository needs a custom path, `website/site.json` accepts an optional t
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.2.0",
+  "version": "v1.2.1",
   "logo": "brand/logo.svg"
 }
 ```
@@ -53,7 +53,7 @@ Or with explicit light and dark variants:
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.2.0",
+  "version": "v1.2.1",
   "logo": {
     "light": "brand/logo.svg",
     "dark": "brand/logo-dark.svg"
@@ -94,7 +94,7 @@ node --test
 
 ## Update the pinned version
 
-Change `version` in `website/site.json` to the new exact tag, for example `v1.2.0`. Do not pin `main`. Rebuild and commit the version bump.
+Change `version` in `website/site.json` to the new exact tag, for example `v1.2.1`. Do not pin `main`. Rebuild and commit the version bump.
 
 ## CI
 
@@ -134,7 +134,7 @@ Analytics is on by default with the pyrlyn.dev IDs; nothing needs to be added to
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.2.0",
+  "version": "v1.2.1",
   "analytics": {
     "enabled": true,
     "gaMeasurementId": "G-61CRNDXXYK",
