@@ -133,7 +133,9 @@ function runBuild(root, env) {
   });
 }
 
-const readDist = (root, rel) => fs.readFileSync(path.join(root, "website", "dist", rel), "utf8");
+// Preserve markup and order assertions while inspecting literal command text.
+const readDist = (root, rel) => fs.readFileSync(path.join(root, "website", "dist", rel), "utf8")
+  .replace(/<span class="code__token"[^>]*>([\s\S]*?)<\/span>/g, "$1");
 const BANNER = 'data-release-status="in-development"';
 const INSTALL = 'class="section release-install"';
 

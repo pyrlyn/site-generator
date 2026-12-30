@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { indexDocumentation } from "./lib/search-index.mjs";
+import { renderCodeBlock } from "./lib/code-block.mjs";
 import { loadSiteConfig, resolveProjectLogo } from "./lib/site-config.mjs";
 import { analyticsHeadTag, resolveAnalyticsConfig } from "./analytics.mjs";
 import {
@@ -304,19 +305,18 @@ function renderMarkdown(md, ctx) {
     }
 
     // Fenced code block
-    const fence = trimmed.match(/^```([a-zA-Z0-9_+-]*)/);
+    const fence = trimmed.match(/^(`{3,}|~{3,})\s*([^\s`~]*)/);
     if (fence) {
-      const lang = fence[1] || "";
+      const lang = fence[2] || "";
+      const close = new RegExp("^" + fence[1][0] + "{" + fence[1].length + ",}\\s*$");
       i++;
       const code = [];
-      while (i < lines.length && !lines[i].trim().startsWith("```")) {
+      while (i < lines.length && !close.test(lines[i].trim())) {
         code.push(lines[i]);
         i++;
       }
       i++;
-      const cls = lang ? ` class="language-${escapeHtml(lang)}"` : "";
-      const label = lang ? `<span class="code__lang">${escapeHtml(lang)}</span>` : "";
-      out.push(`<div class="code">${label}<pre><code${cls}>${escapeHtml(code.join("\n"))}</code></pre></div>`);
+      out.push(renderCodeBlock(code.join("\n"), lang));
       continue;
     }
 
@@ -395,7 +395,7 @@ function renderMarkdown(md, ctx) {
         while (i < lines.length) {
           const next = lines[i];
           const nt = next.trim();
-          if (!nt || /^(#{1,4}\s|```|>|[-*+]\s|\d+\.\s|---)/.test(nt)) break;
+          if (!nt || /^(#{1,4}\s|(?:`{3,}|~{3,})|>|[-*+]\s|\d+\.\s|---)/.test(nt)) break;
           parts.push(nt);
           i++;
         }
@@ -410,7 +410,7 @@ function renderMarkdown(md, ctx) {
     while (i < lines.length) {
       const cur = lines[i];
       const ct = cur.trim();
-      if (!ct || /^(#{1,4}\s|```|>|[-*+]\s|\d+\.\s|---)/.test(ct)) break;
+      if (!ct || /^(#{1,4}\s|(?:`{3,}|~{3,})|>|[-*+]\s|\d+\.\s|---)/.test(ct)) break;
       pLines.push(ct);
       i++;
     }
@@ -946,10 +946,7 @@ async function build() {
       <div class="overview-box">
         <h2>Development / source checkout</h2>
         <p>To work on the project itself, clone its repository and follow the development instructions.</p>
-        <div class="cmd">
-          <span class="cmd__text"><span class="cmd__prompt">$</span>${escapeHtml(meta.sourceCommand)}</span>
-          <button class="cmd__copy" type="button" data-copy="${escapeHtml(meta.sourceCommand)}">Copy</button>
-        </div>
+        ${renderCodeBlock(meta.sourceCommand, "sh")}
       </div>
     </section>`;
 

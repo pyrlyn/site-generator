@@ -21,16 +21,30 @@
     });
   }
 
-  document.querySelectorAll("[data-copy]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const text = btn.getAttribute("data-copy") || "";
-      try {
-        await navigator.clipboard.writeText(text);
-        const orig = btn.textContent;
-        btn.textContent = "Copied";
-        setTimeout(() => { btn.textContent = orig; }, 1400);
-      } catch {}
-    });
+  // All generated code blocks use this single delegated handler. Copy only the
+  // code node's literal text, never language labels or generated UI.
+  const copyTimers = new WeakMap();
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-copy-code]");
+    if (!button) return;
+    const block = button.closest(".code");
+    const code = block?.querySelector("pre > code");
+    const status = block?.querySelector("[data-copy-status]");
+    if (!code || !status) return;
+    clearTimeout(copyTimers.get(button));
+    const text = code.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = "Copied";
+      status.textContent = "Code copied to clipboard.";
+    } catch {
+      button.textContent = "Copy failed";
+      status.textContent = "Could not access clipboard. Select and copy the code manually.";
+    }
+    copyTimers.set(button, setTimeout(() => {
+      button.textContent = "Copy";
+      status.textContent = "";
+    }, 2000));
   });
 
   const dialog = document.querySelector("#doc-search");

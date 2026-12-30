@@ -1,2 +1,4 @@
 website/.generator/
 .DS_Store
+
+tools/highlighter/node_modules/
