@@ -18,11 +18,13 @@ for (const input of Object.keys(result.metafile.inputs)) {
   names.add(parts.slice(0, parts[1].startsWith("@") ? 3 : 2).join("/"));
 }
 if (!names.size) throw new Error("No dependency license sources found");
+// Explicit UTF-16 lexical ordering, identical to the default string sort.
+const compareStrings = (left, right) => left < right ? -1 : left > right ? 1 : 0;
 const notices = [];
-for (const name of [...names].sort()) {
+for (const name of [...names].sort(compareStrings)) {
   const dir = path.join(root, name);
   const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
-  const licenses = fs.readdirSync(dir).filter(file => /^(license|notice)/i.test(file) && fs.statSync(path.join(dir, file)).isFile()).sort();
+  const licenses = fs.readdirSync(dir).filter(file => /^(license|notice)/i.test(file) && fs.statSync(path.join(dir, file)).isFile()).sort(compareStrings);
   if (!licenses.length) throw new Error("Missing license: " + name);
   for (const file of licenses) notices.push("=== " + pkg.name + "@" + pkg.version + " / " + file + " ===",
     fs.readFileSync(path.join(dir, file), "utf8").trim(), "");
