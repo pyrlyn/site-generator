@@ -1,6 +1,6 @@
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo.svg" width="32" height="32" align="absmiddle" alt=""></picture> pyrlyn/site-generator</h1>
 
-Shared static-site generator for Pyrlyn project websites. It reads the Obsidian vault in a project's `docs/` folder and writes a Pyrlyn landing-styled site to `website/dist/`. The HTML renderer uses Node.js built-ins; Pagefind is a build-time dependency for full-text documentation search.
+Shared static-site generator for Pyrlyn project websites. It reads the Obsidian vault in a project's `docs/` folder and writes a Pyrlyn landing-styled site to `website/dist/`. The HTML renderer runs on Node.js; a bundled Shiki highlighter renders code at build time and Pagefind provides full-text documentation search.
 
 The current release is `v1.3.0`.
 
@@ -45,6 +45,30 @@ need no changes. A first build needs npm access unless the exact CLI is already
 installed or cached. For an offline cached build, set `npm_config_offline=true`. Indexing failure is a build
 failure and cannot accidentally publish a nonworking search control. Sites with no
 notes omit search. Search never contacts an external service at runtime.
+
+## Code blocks
+
+Fenced Markdown code and installation/source-checkout commands share one
+renderer. Shiki 4.8.3 tokenizes known language tags at build time, with light and
+dark GitHub theme palettes tied to the site's existing theme switch. Plain text,
+unsupported language tags and very large snippets stay readable and copyable.
+The toolbar is ignored by Pagefind; code remains searchable. Copy uses the
+browser clipboard API with a success/failure message and copies only the
+rendered literal source (Markdown line endings normalize to LF).
+
+The locked build-time highlighter and its license notices are included in the
+generator tag archive, not in published websites. Existing consumer shims and
+CI do not need another dependency install. To update or reproduce the bundle,
+run from the generator root with Node.js 20+ and its npm:
+
+```sh
+npm ci --prefix tools/highlighter --ignore-scripts
+node tools/highlighter/rebuild.mjs
+```
+
+Review the lockfile and generated bundle/license changes together. The language
+list lives in `tools/highlighter/entry.mjs`; adding a grammar here updates every
+consumer without duplicating renderer logic.
 
 ## Markdown filenames
 

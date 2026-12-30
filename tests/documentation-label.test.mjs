@@ -54,7 +54,7 @@ test("main Home note has a consistent Documentation label without changing its s
     assert.match(docs, /class="docs-kicker" data-pagefind-ignore>pixel-diff docs <span>\/<\/span> Home\.md<\/div>/);
     assert.match(docs, /<p>Sample note\. <a href="usage\.html">Usage<\/a><\/p>/);
     assert.match(docs, /<h2 id="start-here">Start here<\/h2>/);
-    assert.match(docs, /# A code heading/);
+    assert.match(docs.replace(/<[^>]*>/g, ""), /# A code heading/);
     assert.match(docs, /<h1 id="another-h1">Another H1<\/h1>/);
     const usage = read("docs/usage.html");
     assert.match(usage, /href="home\.html#pixel-diff-documentation">Original anchor<\/a>/);
