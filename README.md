@@ -66,7 +66,8 @@ npm ci --prefix tools/highlighter --ignore-scripts
 node tools/highlighter/rebuild.mjs
 ```
 
-Review the lockfile and generated bundle/license changes together. The language
+`node tools/highlighter/rebuild.mjs --check` writes nothing and fails when the committed files are out of
+date. Review the lockfile and generated bundle/license changes together. The language
 list lives in `tools/highlighter/entry.mjs`; adding a grammar here updates every
 consumer without duplicating renderer logic.
 
@@ -149,13 +150,25 @@ PYRLYN_SITE_GENERATOR=/path/to/site-generator node website/build.mjs
 node --test
 ```
 
+[`ci.yml`](./.github/workflows/ci.yml) runs the tests for every pull request that is ready for review and
+for every commit on `main`. Drafts and later pushes start nothing; comment `/ci` on the pull request to
+run it for the last commit. It also fails when the committed highlighter bundle differs from its source.
+Tag a release only on a commit of `main` whose `CI` run passed.
+
+The workflows are generated from `ci/cue`. Change the CUE files, then run:
+
+```bash
+bash ci/cue/gen.sh         # write the workflows
+bash ci/cue/gen.sh check   # what CI checks
+```
+
 ## Update the pinned version
 
 Change `version` in `website/site.json` to the new exact tag, for example `v1.3.0`. Do not pin `main`. Rebuild and commit the version bump.
 
 ## CI
 
-The reusable workflow lives in `pyrlyn/ci`, not in this repository. A project workflow calls it, and the generator version still comes from `website/site.json`.
+The reusable workflow that builds a project site lives in `pyrlyn/ci`, not in this repository. A project workflow calls it, and the generator version still comes from `website/site.json`.
 
 ## Analytics
 

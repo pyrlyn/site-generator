@@ -1,8 +1,9 @@
 // Regenerate the exact vendored build-time artifact using the local npm lockfile.
+// With --check nothing is written: the run fails when a committed file differs from its source.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { build } from "esbuild";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -29,6 +30,22 @@ for (const name of [...names].sort(compareStrings)) {
   for (const file of licenses) notices.push("=== " + pkg.name + "@" + pkg.version + " / " + file + " ===",
     fs.readFileSync(path.join(dir, file), "utf8").trim(), "");
 }
-fs.mkdirSync(vendor, { recursive: true });
-fs.writeFileSync(path.join(vendor, "shiki.mjs.gz"), gzipSync(result.outputFiles[0].contents, { level: 9 }));
-fs.writeFileSync(path.join(vendor, "shiki-licenses.txt"), notices.join("\n").trimEnd() + "\n");
+const bundle = Buffer.from(result.outputFiles[0].contents);
+const licenseText = Buffer.from(notices.join("\n").trimEnd() + "\n");
+const bundleFile = path.join(vendor, "shiki.mjs.gz");
+const licensesFile = path.join(vendor, "shiki-licenses.txt");
+if (process.argv.includes("--check")) {
+  // Compare the unpacked bundle: the gzip bytes depend on the zlib version inside Node.
+  const stale = [];
+  if (!gunzipSync(fs.readFileSync(bundleFile)).equals(bundle)) stale.push("lib/vendor/shiki.mjs.gz");
+  if (!fs.readFileSync(licensesFile).equals(licenseText)) stale.push("lib/vendor/shiki-licenses.txt");
+  if (stale.length) {
+    console.error("Out of date: " + stale.join(", ") + ". Run: node tools/highlighter/rebuild.mjs");
+    process.exit(1);
+  }
+  console.log("The vendored highlighter matches its source.");
+} else {
+  fs.mkdirSync(vendor, { recursive: true });
+  fs.writeFileSync(bundleFile, gzipSync(bundle, { level: 9 }));
+  fs.writeFileSync(licensesFile, licenseText);
+}
