@@ -2,7 +2,7 @@
 
 Shared static-site generator for Pyrlyn project websites. It reads the Obsidian vault in a project's `docs/` folder and writes a Pyrlyn landing-styled site to `website/dist/`. The HTML renderer runs on Node.js; a bundled Shiki highlighter renders code at build time and Pagefind provides full-text documentation search.
 
-The current release is `v1.3.0`.
+The current release is `v1.4.0`.
 
 ## Connect a repository
 
@@ -13,7 +13,7 @@ Add these files to the project:
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.3.0"
+  "version": "v1.4.0"
 }
 ```
 
@@ -101,7 +101,7 @@ When a repository needs a custom path, `website/site.json` accepts an optional t
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.3.0",
+  "version": "v1.4.0",
   "logo": "brand/logo.svg"
 }
 ```
@@ -111,7 +111,7 @@ Or with explicit light and dark variants:
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.3.0",
+  "version": "v1.4.0",
   "logo": {
     "light": "brand/logo.svg",
     "dark": "brand/logo-dark.svg"
@@ -164,7 +164,16 @@ bash ci/cue/gen.sh check   # what CI checks
 
 ## Update the pinned version
 
-Change `version` in `website/site.json` to the new exact tag, for example `v1.3.0`. Do not pin `main`. Rebuild and commit the version bump.
+Change `version` in `website/site.json` to the new exact tag, for example `v1.4.0`. Do not pin `main`. Rebuild and commit the version bump.
+
+## Release
+
+1. In the last pull request before the release, set the new version in this README: the current release in
+   the introduction, every `website/site.json` example and the example in
+   [Update the pinned version](#update-the-pinned-version). `grep -n 'v1\.' README.md` lists the places.
+2. Run `node --test` on the commit of `main` that will be released.
+3. Create the tag `vX.Y.Z` on that commit and publish a GitHub release for it. Projects download the tag
+   archive, so never move or reuse a published tag.
 
 ## CI
 
@@ -204,7 +213,7 @@ Analytics is on by default with the pyrlyn.dev IDs; nothing needs to be added to
 ```json
 {
   "generator": "pyrlyn/site-generator",
-  "version": "v1.3.0",
+  "version": "v1.4.0",
   "analytics": {
     "enabled": true,
     "gaMeasurementId": "G-61CRNDXXYK",
